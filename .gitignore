@@ -6,3 +6,5 @@ mlflow.db
 
 # Tableau recovery files
 *.twbr
+
+Project-5/models/*.pkl
