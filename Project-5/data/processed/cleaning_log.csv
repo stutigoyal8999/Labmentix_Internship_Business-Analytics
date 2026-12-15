@@ -4,6 +4,7 @@ region,placeholder '-' label,replaced with 'Unknown',1
 country,placeholder '-' label,replaced with 'Unknown',1
 mode,placeholder '-' label,replaced with 'Unknown',1
 country,"'Asia' and 'Europe' entered as countries (no real country, region = 0)",renamed 'Unknown',19
+country,inconsistent capitalisation ('NIGERIA'),standardised to 'Nigeria',6
 city,missing CityName,filled with 'Unknown',1
 city,placeholder '-' CityName,replaced with 'Unknown',8
 user,missing CityId,set to 0 ('Unknown city'),4
