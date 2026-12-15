@@ -1,0 +1,15 @@
+table,issue,action,rows_affected
+continent,placeholder '-' label,replaced with 'Unknown',1
+region,placeholder '-' label,replaced with 'Unknown',1
+country,placeholder '-' label,replaced with 'Unknown',1
+mode,placeholder '-' label,replaced with 'Unknown',1
+country,"'Asia' and 'Europe' entered as countries (no real country, region = 0)",renamed 'Unknown',19
+city,missing CityName,filled with 'Unknown',1
+city,placeholder '-' CityName,replaced with 'Unknown',8
+user,missing CityId,set to 0 ('Unknown city'),4
+user,"RegionId = 0 (country is only a continent label, so region cannot be derived)",kept as region 'Unknown',19
+item,attraction name carries a suffix ('Kuta Beach - Bali'),suffix removed,1
+item,AttractionCityId points to wrong cities (Douala/N'Djamena/South Region in Africa),replaced with true area (Bali / Malang / Yogyakarta) and country Indonesia,30
+item,no coordinates available,added approximate latitude/longitude for mapping,30
+transaction,"same user, attraction, month, mode and rating recorded twice (different TransactionId)","kept first record, dropped repeats",3722
+transaction,year and month stored separately,combined into one VisitDate (first of month),49208
