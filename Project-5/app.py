@@ -110,10 +110,17 @@ if page == "Popular attractions":
     if geo.empty:
         st.info("No coordinates available for the selected attractions.")
     else:
-        fig = px.scatter_map(geo, lat="Latitude", lon="Longitude", size="Visits", color="AvgRating",
+        # plotly does not centre the map on the data by itself, so I set the centre and zoom
+        span = max(geo["Latitude"].max() - geo["Latitude"].min(),
+                   geo["Longitude"].max() - geo["Longitude"].min(), 0.2)
+        zoom = float(np.clip(np.log2(460 / span), 5, 11))
+        centre = dict(lat=float((geo["Latitude"].min() + geo["Latitude"].max()) / 2),
+                      lon=float((geo["Longitude"].min() + geo["Longitude"].max()) / 2))
+        geo = geo.assign(MarkerSize=geo["Visits"] ** 0.5)   # compresses the size range so quiet places stay visible
+        fig = px.scatter_map(geo, lat="Latitude", lon="Longitude", size="MarkerSize", color="AvgRating",
                              color_continuous_scale="RdYlGn", range_color=(3.3, 4.8),
                              hover_name="Attraction", hover_data=["AttractionType", "Visits"],
-                             size_max=35, zoom=7, map_style="open-street-map")
+                             size_max=30, center=centre, zoom=zoom, map_style="open-street-map")
         fig.update_layout(height=520, margin=dict(l=0, r=0, t=0, b=0))
         st.plotly_chart(fig, width="stretch")
 
