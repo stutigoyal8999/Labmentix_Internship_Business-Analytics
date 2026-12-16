@@ -32,7 +32,7 @@ Ratings are hard to predict from visit and visitor attributes alone, because mos
 - **Visitors:** Australia is the largest source market (26% of travellers), then the UK, the US, Indonesia and Singapore.
 - **Seasonality:** August is the busiest month and February the quietest; the dry season has 54% of visits.
 - **Traveller types:** Couples are 41% of visits; Water Parks are 61% Family; Western Europe skews to Couples.
-- **Disruption:** Visits peaked in 2016 and fell 91% by 2020.
+- **Disruption:** Visits peaked in 2016 (11,772), fell 54% by 2019, and almost disappeared after 2020 (491 visits in 2020, 34 in 2021, 239 in 2022).
 
 ## Data and methods
 
