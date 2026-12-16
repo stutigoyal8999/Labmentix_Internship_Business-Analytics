@@ -1,0 +1,6 @@
+,R2,MSE,RMSE,MAE
+Baseline (average),-0.001,0.9828,0.9914,0.7738
+Linear Regression,0.1113,0.8725,0.9341,0.7288
+Random Forest,0.1214,0.8627,0.9288,0.7233
+XGBoost (tuned),0.1379,0.8464,0.92,0.7157
+LightGBM (tuned),0.142,0.8424,0.9178,0.7153
