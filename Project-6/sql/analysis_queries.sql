@@ -358,6 +358,124 @@ WHERE m.is_finished AND m.home_goals_ft IS NOT NULL
 GROUP BY m.season_start_year
 ORDER BY m.season_start_year;
 
+-- Q13a. Longest unbeaten streaks (wins and draws in a row). The best streak of each team, the 10 longest overall. A streak ends when the team loses or when a season is missing in the data.
+WITH ordered AS (
+    SELECT team_id, league_shortcut, season_start_year, kickoff_utc, match_id, points,
+           CASE WHEN season_start_year - LAG(season_start_year) OVER w > 1 THEN 1 ELSE 0 END AS gap_before
+    FROM fact_team_match
+    WINDOW w AS (PARTITION BY team_id ORDER BY kickoff_utc, match_id)
+), runs AS (
+    SELECT *, SUM(gap_before) OVER (PARTITION BY team_id ORDER BY kickoff_utc, match_id) AS run_id
+    FROM ordered
+), numbered AS (
+    SELECT *,
+           ROW_NUMBER() OVER (PARTITION BY team_id, run_id ORDER BY kickoff_utc, match_id)
+         - ROW_NUMBER() OVER (PARTITION BY team_id, run_id, (points > 0) ORDER BY kickoff_utc, match_id) AS island
+    FROM runs
+), streaks AS (
+    SELECT team_id, run_id, island,
+           COUNT(*) AS matches,
+           COUNT(*) FILTER (WHERE points = 3) AS wins,
+           COUNT(*) FILTER (WHERE points = 1) AS draws,
+           MIN(kickoff_utc)::date AS first_match,
+           MAX(kickoff_utc)::date AS last_match,
+           STRING_AGG(DISTINCT league_shortcut, '+') AS leagues
+    FROM numbered
+    WHERE points > 0
+    GROUP BY team_id, run_id, island
+), best AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY team_id ORDER BY matches DESC, first_match) AS rank_in_team
+    FROM streaks
+)
+SELECT t.team_name, b.matches, b.wins, b.draws, b.first_match, b.last_match, b.leagues
+FROM best b
+JOIN dim_team t USING (team_id)
+WHERE b.rank_in_team = 1
+ORDER BY b.matches DESC, b.first_match
+LIMIT 10;
+
+-- Q14. Rolling form: points from the last five matches after every match of one team in one season (the window also looks back into the previous season). Change the team name or the season in this query to look at another team.
+WITH form AS (
+    SELECT team_id, season_start_year, matchday, kickoff_utc, is_home, goals_for, goals_against, points,
+           SUM(points) OVER w AS points_last_5,
+           COUNT(*) OVER w AS matches_in_window
+    FROM fact_team_match
+    WHERE team_id = (SELECT team_id FROM dim_team WHERE team_name ILIKE '%Bayern%' ORDER BY team_id LIMIT 1)
+    WINDOW w AS (PARTITION BY team_id ORDER BY kickoff_utc, match_id ROWS BETWEEN 4 PRECEDING AND CURRENT ROW)
+)
+SELECT t.team_name, f.season_start_year, f.matchday, f.kickoff_utc::date AS match_date,
+       CASE WHEN f.is_home THEN 'home' ELSE 'away' END AS venue,
+       f.goals_for || ':' || f.goals_against AS score,
+       f.points, f.points_last_5, f.matches_in_window
+FROM form f
+JOIN dim_team t USING (team_id)
+WHERE f.season_start_year = 2025
+ORDER BY f.kickoff_utc;
+
+-- Q15a. Promoted teams: their Elo rating at the end of their last 2. Bundesliga season against the points they collected in their first Bundesliga season.
+WITH last_bl2 AS (
+    SELECT DISTINCT ON (e.team_id, m.season_start_year)
+           e.team_id, m.season_start_year, e.rating_after AS elo_end_of_bl2
+    FROM elo_rating e
+    JOIN fact_match m USING (match_id)
+    WHERE m.league_shortcut = 'bl2'
+    ORDER BY e.team_id, m.season_start_year, m.kickoff_utc DESC, m.match_id DESC
+)
+SELECT b.season_start_year AS first_bl1_season, t.team_name, l.elo_end_of_bl2,
+       b.points AS bl1_points, b.position AS bl1_position,
+       CASE WHEN b.position >= 16 THEN 'yes' ELSE 'no' END AS bottom_three
+FROM v_season_table b
+JOIN last_bl2 l ON l.team_id = b.team_id AND l.season_start_year = b.season_start_year - 1
+JOIN dim_team t ON t.team_id = b.team_id
+WHERE b.league_shortcut = 'bl1'
+ORDER BY b.season_start_year, b.points DESC;
+
+-- Q15b. Promoted teams in total: how many, average points, and how strongly the Elo rating before promotion is linked to the points in the first Bundesliga season.
+WITH last_bl2 AS (
+    SELECT DISTINCT ON (e.team_id, m.season_start_year)
+           e.team_id, m.season_start_year, e.rating_after AS elo_end_of_bl2
+    FROM elo_rating e
+    JOIN fact_match m USING (match_id)
+    WHERE m.league_shortcut = 'bl2'
+    ORDER BY e.team_id, m.season_start_year, m.kickoff_utc DESC, m.match_id DESC
+), promoted AS (
+    SELECT b.points, b.position, l.elo_end_of_bl2
+    FROM v_season_table b
+    JOIN last_bl2 l ON l.team_id = b.team_id AND l.season_start_year = b.season_start_year - 1
+    WHERE b.league_shortcut = 'bl1'
+)
+SELECT COUNT(*) AS promoted_teams,
+       ROUND(AVG(points), 1) AS avg_first_season_points,
+       ROUND(AVG(elo_end_of_bl2)::numeric, 0) AS avg_elo_before_promotion,
+       ROUND(CORR(elo_end_of_bl2, points)::numeric, 2) AS correlation_elo_points,
+       COUNT(*) FILTER (WHERE position >= 16) AS finished_bottom_three,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE position >= 16) / NULLIF(COUNT(*), 0), 1) AS pct_bottom_three
+FROM promoted;
+
+-- Q16a. The 10 highest Elo ratings ever reached, one per team. The date is the match after which the peak was reached.
+WITH peaks AS (
+    SELECT DISTINCT ON (e.team_id)
+           e.team_id, e.rating_after AS peak_rating, m.kickoff_utc::date AS reached_on,
+           m.league_shortcut, m.season_start_year, m.matchday
+    FROM elo_rating e
+    JOIN fact_match m USING (match_id)
+    ORDER BY e.team_id, e.rating_after DESC, m.kickoff_utc
+)
+SELECT t.team_name, p.peak_rating, p.reached_on, p.league_shortcut, p.season_start_year, p.matchday
+FROM peaks p
+JOIN dim_team t USING (team_id)
+ORDER BY p.peak_rating DESC, p.reached_on
+LIMIT 10;
+
+-- Q16b. The 10 highest single ratings in the whole data set (a strong team can appear several times in a row).
+SELECT t.team_name, e.rating_after AS rating, m.kickoff_utc::date AS match_date,
+       m.league_shortcut, m.season_start_year, m.matchday
+FROM elo_rating e
+JOIN fact_match m USING (match_id)
+JOIN dim_team t ON t.team_id = e.team_id
+ORDER BY e.rating_after DESC, m.kickoff_utc
+LIMIT 10;
+
 -- Q17a. How often does the Elo favourite win? Test seasons only (2019 onwards). The favourite is the team with the higher rating before the match, home bonus included.
 WITH test AS (
     SELECT m.match_id, p.elo_diff,
@@ -431,3 +549,9 @@ SELECT 9999, COUNT(*), ROUND(AVG(brier_elo)::numeric, 4), ROUND(AVG(brier_baseli
 FROM scored
 WHERE season_start_year >= 2019
 ORDER BY season_start_year;
+
+
+-- Q18. Speed of Q14. The notebook (section 8) runs EXPLAIN (ANALYZE, BUFFERS) in front of Q14 before and after these two indexes. The plans are saved in docs/explain_q14_before.txt and docs/explain_q14_after.txt.
+CREATE INDEX IF NOT EXISTS ix_match_home_kickoff ON fact_match (home_team_id, kickoff_utc);
+CREATE INDEX IF NOT EXISTS ix_match_away_kickoff ON fact_match (away_team_id, kickoff_utc);
+ANALYZE fact_match;
