@@ -39,9 +39,27 @@ def non_negative(value):
         return None
     return number if number >= 0 else None
 
+RESULT_TYPE_BY_NAME = {
+    "Halbzeitergebnis": 1,
+    "Halbzeit": 1,
+    "Endergebnis": 2,
+}
+
+
+def normalise_results(match_results):
+    """Map result names to the standard type ids (1 = halftime, 2 = final).
+
+    bl2 2010/11 stores both results with resultTypeID 0, so the name is used first.
+    """
+    fixed = []
+    for r in match_results or []:
+        type_id = RESULT_TYPE_BY_NAME.get(r.get("resultName"), r.get("resultTypeID"))
+        fixed.append({**r, "resultTypeID": type_id})
+    return fixed
 
 def get_score(match_results, result_type_id):
     """Return (home, away) for one result type, or (None, None) if it is absent."""
+    match_results = normalise_results(match_results)
     for result in match_results or []:
         if result.get("resultTypeID") == result_type_id:
             return non_negative(result.get("pointsTeam1")), non_negative(result.get("pointsTeam2"))
