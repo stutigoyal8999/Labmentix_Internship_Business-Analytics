@@ -88,10 +88,19 @@ def parse_match(match):
     }
 
 
-def parse_goals(match):
-    """Turn the goals list of one match into fact_goal rows."""
+def parse_goals(match, rejected=None):
+    """Turn the goals list of one match into fact_goal rows.
+
+    A goal without a running score cannot be stored (score columns are NOT NULL) and
+    cannot be repaired, so it is appended to `rejected` instead of being dropped silently.
+    """
     rows = []
     for goal in match.get("goals") or []:
+        if goal.get("scoreTeam1") is None or goal.get("scoreTeam2") is None:
+            if rejected is not None:
+                rejected.append({"goal_id": goal.get("goalID"), "match_id": match["matchID"],
+                                 "reason": "missing running score"})
+            continue
         name = goal.get("goalGetterName")
         rows.append({
             "goal_id": goal["goalID"],
@@ -125,10 +134,10 @@ def parse_venue(match):
 
 def parse_season(matches):
     """Parse one league-season (list of API matches) into row lists per table."""
-    out = {"matches": [], "goals": [], "teams": [], "venues": []}
+    out = {"matches": [], "goals": [], "teams": [], "venues": [], "rejected_goals": []}
     for match in matches:
         out["matches"].append(parse_match(match))
-        out["goals"].extend(parse_goals(match))
+        out["goals"].extend(parse_goals(match, out["rejected_goals"]))
         out["teams"].extend([parse_team(match["team1"]), parse_team(match["team2"])])
         venue = parse_venue(match)
         if venue:
@@ -154,9 +163,10 @@ def parse_raw_dir(raw_dir, leagues, seasons):
     """Read every raw match file and return one DataFrame per table.
 
     Files are read oldest to newest, so the newest team name wins in dim_team.
+    Goals that cannot be stored come back separately in "rejected_goals".
     """
     raw_dir = Path(raw_dir)
-    matches, goals, teams, venues, leagues_out = [], [], [], [], []
+    matches, goals, teams, venues, leagues_out, rejected = [], [], [], [], [], []
     for league in leagues:
         for season in seasons:
             path = raw_dir / f"{league}_{season}.json"
@@ -168,6 +178,7 @@ def parse_raw_dir(raw_dir, leagues, seasons):
             parsed = parse_season(data)
             matches += parsed["matches"]; goals += parsed["goals"]
             teams += parsed["teams"]; venues += parsed["venues"]
+            rejected += parsed["rejected_goals"]
             leagues_out.append(league_row(data))
     frames = {
         "dim_league": pd.DataFrame(leagues_out, columns=LEAGUE_COLUMNS).drop_duplicates("league_shortcut", keep="last"),
@@ -175,6 +186,6 @@ def parse_raw_dir(raw_dir, leagues, seasons):
         "dim_venue": pd.DataFrame(venues, columns=VENUE_COLUMNS).drop_duplicates("venue_id", keep="last"),
         "fact_match": pd.DataFrame(matches, columns=MATCH_COLUMNS).drop_duplicates("match_id", keep="last"),
         "fact_goal": pd.DataFrame(goals, columns=GOAL_COLUMNS).drop_duplicates("goal_id", keep="last"),
+        "rejected_goals": pd.DataFrame(rejected, columns=["goal_id", "match_id", "reason"]),
     }
     return {name: nullable(df) for name, df in frames.items()}
-    
