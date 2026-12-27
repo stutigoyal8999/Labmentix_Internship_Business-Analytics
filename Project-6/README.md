@@ -4,6 +4,8 @@ Elo ratings, Monte Carlo season simulations and the truth about home advantage, 
 
 This is Project 6 of my Labmentix Business Analytics internship. I load 16 seasons (2010/11 to 2025/26) of the 1. and 2. Bundesliga into PostgreSQL, check the data with 19 quality rules, rate every team with an Elo model, simulate every season 10,000 times, and show the results in a seven-page Streamlit app.
 
+**Live app:** [https://bundesliga-match-intelligence-stutigoyal.streamlit.app/](https://bundesliga-match-intelligence-stutigoyal.streamlit.app/)
+
 The full report is in [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
 
 ## Results in numbers
@@ -16,7 +18,7 @@ The full report is in [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
 | Elo test result (2019 to 2025, 4,284 matches) | Brier 0.6138 against 0.6506 for the naive baseline |
 | Simulation | 10,000 seasons for each of 32 league-seasons and matchdays 0 to 34, 20,160 rows |
 | SQL queries | Q1 to Q18 from the brief, plus bonus queries Q19a to Q19e |
-| Automated tests | 54 pytest tests |
+| Automated tests | 57 pytest tests |
 
 ## Project structure
 
@@ -31,7 +33,7 @@ Project-6/
     models/       elo.py, evaluate.py, run_elo.py, simulate.py, run_sim.py
     pipeline.py   one command for everything
   app/            Streamlit app (main.py, common.py, views/)
-  tests/          54 pytest tests
+  tests/          57 pytest tests
   notebooks/      api_exploration.ipynb   exploration, analysis queries and insights
   docs/           DOCUMENTATION.md, data_dictionary.md, diagrams, screenshots
   data/raw/       cached API files        data/quarantine/   rejected goal rows
@@ -81,6 +83,8 @@ python -m streamlit run app/main.py
 The app only reads from PostgreSQL (SQL queries cached with `@st.cache_data`). It needs a recent Streamlit (I used 1.69).
 
 ## Pages of the app
+
+The app is live at [https://bundesliga-match-intelligence-stutigoyal.streamlit.app/](https://bundesliga-match-intelligence-stutigoyal.streamlit.app/). It runs on Streamlit Community Cloud and reads from a hosted PostgreSQL database (Neon). Locally it reads the database in `.env`.
 
 | Page | What it answers |
 |---|---|
