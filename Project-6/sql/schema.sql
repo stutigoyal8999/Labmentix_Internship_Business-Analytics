@@ -92,6 +92,20 @@ CREATE TABLE IF NOT EXISTS sim_results (
     PRIMARY KEY (league_shortcut, season_start_year, as_of_matchday, team_id)
 );
 
+CREATE TABLE IF NOT EXISTS elo_params (
+    param_name   VARCHAR(50)   PRIMARY KEY,
+    param_value  NUMERIC(14,6) NOT NULL,
+    run_at       TIMESTAMPTZ   NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS match_prediction (
+    match_id  INT          PRIMARY KEY REFERENCES fact_match (match_id),
+    elo_diff  NUMERIC(8,2) NOT NULL,
+    p_home    NUMERIC(6,5) NOT NULL CHECK (p_home BETWEEN 0 AND 1),
+    p_draw    NUMERIC(6,5) NOT NULL CHECK (p_draw BETWEEN 0 AND 1),
+    p_away    NUMERIC(6,5) NOT NULL CHECK (p_away BETWEEN 0 AND 1)
+);
+
 -- ---------------------------------------------------------------- shared tables
 CREATE TABLE IF NOT EXISTS etl_run_log (
     run_id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

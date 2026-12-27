@@ -12,9 +12,7 @@ SQL_DIR = Path("sql")
 SQL_FILES = ["schema.sql", "indexes.sql"]
 # Drop order: children before parents.
 ALL_TABLES = [
-    "dq_results", "etl_run_log", "sim_results", "elo_rating",
-    "table_validation", "fact_goal", "fact_match",
-    "dim_venue", "dim_team", "dim_league",
+       "dq_results", "etl_run_log", "sim_results", "match_prediction", "elo_params", "elo_rating",
 ]
 
 log = logging.getLogger("schema")

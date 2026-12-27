@@ -19,6 +19,7 @@ CREATE TABLE fact_goal (
 CREATE TABLE table_validation (
     league_shortcut TEXT, season_start_year INT, team_id INT, points_diff INT, explanation TEXT);
 CREATE TABLE elo_rating (team_id INT, match_id INT, rating_before REAL, rating_after REAL);
+CREATE TABLE match_prediction (match_id INT PRIMARY KEY, p_home REAL, p_draw REAL, p_away REAL);
 CREATE TABLE sim_results (league_shortcut TEXT, season_start_year INT, as_of_matchday INT,
                           team_id INT, p_title REAL);
 CREATE TABLE dq_results (
@@ -168,3 +169,15 @@ def test_results_are_saved_to_dq_results_and_gate_logic(conn):
     assert "finished_match_has_final_score" in failed_errors
     with pytest.raises(DataQualityError):
         enforce_gate(results)
+
+
+def test_elo_needs_two_rows_per_match_and_probabilities_must_add_up(conn):
+    conn.execute(text("INSERT INTO elo_rating VALUES (1, 100, 1500, 1512)"))
+    conn.execute(text("INSERT INTO elo_rating VALUES (2, 100, 1500, 1488)"))
+    conn.execute(text("INSERT INTO elo_rating VALUES (1, 101, 1512, 1520)"))     # second row missing
+    result = run_one(conn, "elo_two_rows_per_match")
+    assert (result.failed_rows, result.total_rows, result.passed) == (1, 2, False)
+    conn.execute(text("INSERT INTO match_prediction VALUES (100, 0.45, 0.25, 0.30)"))
+    conn.execute(text("INSERT INTO match_prediction VALUES (101, 0.50, 0.25, 0.30)"))   # adds up to 1.05
+    result = run_one(conn, "prediction_probabilities_sum_to_one")
+    assert (result.failed_rows, result.total_rows, result.passed) == (1, 2, False)

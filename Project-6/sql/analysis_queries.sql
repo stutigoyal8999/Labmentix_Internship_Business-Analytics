@@ -358,3 +358,76 @@ WHERE m.is_finished AND m.home_goals_ft IS NOT NULL
 GROUP BY m.season_start_year
 ORDER BY m.season_start_year;
 
+-- Q17a. How often does the Elo favourite win? Test seasons only (2019 onwards). The favourite is the team with the higher rating before the match, home bonus included.
+WITH test AS (
+    SELECT m.match_id, p.elo_diff,
+           CASE WHEN p.elo_diff > 0 THEN 'home' ELSE 'away' END AS favourite,
+           CASE WHEN m.home_goals_ft > m.away_goals_ft THEN 'home'
+                WHEN m.home_goals_ft < m.away_goals_ft THEN 'away'
+                ELSE 'draw' END AS result
+    FROM match_prediction p
+    JOIN fact_match m USING (match_id)
+    WHERE m.season_start_year >= 2019 AND m.is_finished AND p.elo_diff <> 0
+)
+SELECT COUNT(*) AS matches,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE result = favourite) / COUNT(*), 1) AS favourite_won_pct,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE result = 'draw') / COUNT(*), 1) AS drawn_pct,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE result NOT IN (favourite, 'draw')) / COUNT(*), 1) AS favourite_lost_pct
+FROM test;
+
+-- Q17b. Calibration on the test seasons: when the model says 60-70 percent, does it happen about 65 percent of the time? One row per outcome and probability band.
+WITH test AS (
+    SELECT p.p_home, p.p_draw, p.p_away,
+           (m.home_goals_ft > m.away_goals_ft)::int AS home_win,
+           (m.home_goals_ft = m.away_goals_ft)::int AS draw,
+           (m.home_goals_ft < m.away_goals_ft)::int AS away_win
+    FROM match_prediction p
+    JOIN fact_match m USING (match_id)
+    WHERE m.season_start_year >= 2019 AND m.is_finished
+), long AS (
+    SELECT 'home win' AS outcome, p_home AS p, home_win AS hit FROM test
+    UNION ALL SELECT 'draw', p_draw, draw FROM test
+    UNION ALL SELECT 'away win', p_away, away_win FROM test
+)
+SELECT outcome,
+       LEAST(FLOOR(p * 10), 9)::int * 10 AS band_from_pct,
+       LEAST(FLOOR(p * 10), 9)::int * 10 + 10 AS band_to_pct,
+       COUNT(*) AS matches,
+       ROUND(100.0 * AVG(p), 1) AS mean_predicted_pct,
+       ROUND(100.0 * AVG(hit), 1) AS observed_pct
+FROM long
+GROUP BY outcome, LEAST(FLOOR(p * 10), 9)::int
+ORDER BY outcome DESC, band_from_pct;
+
+-- Q17c. Multiclass Brier score by season (lower is better), Elo model against the naive baseline of the training seasons. Test seasons start in 2019.
+WITH shares AS (
+    SELECT AVG((home_goals_ft > away_goals_ft)::int) AS s_home,
+           AVG((home_goals_ft = away_goals_ft)::int) AS s_draw,
+           AVG((home_goals_ft < away_goals_ft)::int) AS s_away
+    FROM fact_match
+    WHERE is_finished AND season_start_year <= 2018
+), scored AS (
+    SELECT m.season_start_year,
+           POWER(p.p_home - (m.home_goals_ft > m.away_goals_ft)::int, 2)
+         + POWER(p.p_draw - (m.home_goals_ft = m.away_goals_ft)::int, 2)
+         + POWER(p.p_away - (m.home_goals_ft < m.away_goals_ft)::int, 2) AS brier_elo,
+           POWER(s.s_home - (m.home_goals_ft > m.away_goals_ft)::int, 2)
+         + POWER(s.s_draw - (m.home_goals_ft = m.away_goals_ft)::int, 2)
+         + POWER(s.s_away - (m.home_goals_ft < m.away_goals_ft)::int, 2) AS brier_baseline
+    FROM match_prediction p
+    JOIN fact_match m USING (match_id)
+    CROSS JOIN shares s
+    WHERE m.is_finished
+)
+SELECT season_start_year,
+       COUNT(*) AS matches,
+       ROUND(AVG(brier_elo)::numeric, 4) AS brier_elo,
+       ROUND(AVG(brier_baseline)::numeric, 4) AS brier_baseline
+FROM scored
+WHERE season_start_year >= 2019
+GROUP BY season_start_year
+UNION ALL
+SELECT 9999, COUNT(*), ROUND(AVG(brier_elo)::numeric, 4), ROUND(AVG(brier_baseline)::numeric, 4)
+FROM scored
+WHERE season_start_year >= 2019
+ORDER BY season_start_year;

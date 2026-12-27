@@ -101,6 +101,22 @@ RULES = [
         """,
     ),
     Rule(
+        "elo_two_rows_per_match", "elo_rating", "ERROR", "marts",
+        "Every rated match has exactly two Elo rows (one per team).",
+        """
+        SELECT COUNT(*) FILTER (WHERE n <> 2), COUNT(*)
+        FROM (SELECT match_id, COUNT(*) AS n FROM elo_rating GROUP BY match_id) s
+        """,
+    ),
+    Rule(
+        "prediction_probabilities_sum_to_one", "match_prediction", "ERROR", "marts",
+        "For every match the three outcome probabilities add up to 1 (within 0.001).",
+        """
+        SELECT COUNT(*) FILTER (WHERE ABS(p_home + p_draw + p_away - 1) > 0.001), COUNT(*)
+        FROM match_prediction
+        """,
+    ),
+    Rule(
         "sim_title_probabilities_sum_to_one", "sim_results", "ERROR", "marts",
         "For every simulated league table the title probabilities add up to 1 (within 0.001).",
         """
