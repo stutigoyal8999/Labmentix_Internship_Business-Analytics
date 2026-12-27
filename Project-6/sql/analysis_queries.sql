@@ -59,6 +59,23 @@ WHERE is_finished AND home_goals_ft IS NOT NULL AND away_goals_ft IS NOT NULL
 GROUP BY league_shortcut, season_start_year, crowd
 ORDER BY league_shortcut, season_start_year, crowd;
 
+-- Q3c. Home advantage by calendar period instead of attendance (attendance is mostly NULL, see Q3a).
+--      The periods are approximations from public events: restart without fans on 16 May 2020, fans back from July 2021.
+SELECT league_shortcut,
+       CASE WHEN kickoff_utc < '2020-03-01' THEN '1 before COVID (until Feb 2020)'
+            WHEN kickoff_utc < '2020-05-16' THEN '2 transition (Mar to mid May 2020)'
+            WHEN kickoff_utc < '2021-07-01' THEN '3 mostly empty stadiums (to Jun 2021)'
+            ELSE '4 fans back (from Jul 2021)' END AS period,
+       COUNT(*) AS matches,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE home_goals_ft > away_goals_ft) / COUNT(*), 1) AS home_win_pct,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE home_goals_ft = away_goals_ft) / COUNT(*), 1) AS draw_pct,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE home_goals_ft < away_goals_ft) / COUNT(*), 1) AS away_win_pct,
+       ROUND(AVG(home_goals_ft - away_goals_ft), 2) AS avg_home_goal_diff
+FROM fact_match
+WHERE is_finished AND home_goals_ft IS NOT NULL AND away_goals_ft IS NOT NULL
+GROUP BY 1, 2
+ORDER BY 1, 2;
+
 -- Q4a. Goals per match per league and season (from the final scores).
 SELECT league_shortcut, season_start_year, COUNT(*) AS matches,
        SUM(home_goals_ft + away_goals_ft) AS goals,
