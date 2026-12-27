@@ -1,0 +1,12 @@
+requests
+pandas
+numpy
+SQLAlchemy
+psycopg2-binary
+python-dotenv
+pandera
+streamlit
+plotly
+pytest
+jupyter
+ipykernel
