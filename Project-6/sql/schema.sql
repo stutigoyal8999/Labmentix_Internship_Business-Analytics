@@ -115,3 +115,42 @@ CREATE TABLE IF NOT EXISTS dq_results (
     failed_rows  INT          NOT NULL DEFAULT 0,
     checked_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+
+-- ---------------------------------------------------------------- views
+-- Two rows per finished match (one per team): the base for tables, streaks and form.
+CREATE OR REPLACE VIEW fact_team_match AS
+SELECT match_id, league_shortcut, season_start_year, matchday, kickoff_utc,
+       home_team_id AS team_id, away_team_id AS opponent_id, TRUE AS is_home,
+       home_goals_ft AS goals_for, away_goals_ft AS goals_against,
+       CASE WHEN home_goals_ft > away_goals_ft THEN 3
+            WHEN home_goals_ft = away_goals_ft THEN 1 ELSE 0 END AS points,
+       attendance
+FROM fact_match
+WHERE is_finished AND home_goals_ft IS NOT NULL AND away_goals_ft IS NOT NULL
+UNION ALL
+SELECT match_id, league_shortcut, season_start_year, matchday, kickoff_utc,
+       away_team_id, home_team_id, FALSE,
+       away_goals_ft, home_goals_ft,
+       CASE WHEN away_goals_ft > home_goals_ft THEN 3
+            WHEN away_goals_ft = home_goals_ft THEN 1 ELSE 0 END,
+       attendance
+FROM fact_match
+WHERE is_finished AND home_goals_ft IS NOT NULL AND away_goals_ft IS NOT NULL;
+
+-- Final table of every league-season, rebuilt from fact_match only.
+CREATE OR REPLACE VIEW v_season_table AS
+SELECT league_shortcut, season_start_year, team_id,
+       COUNT(*)                                   AS played,
+       COUNT(*) FILTER (WHERE points = 3)         AS won,
+       COUNT(*) FILTER (WHERE points = 1)         AS drawn,
+       COUNT(*) FILTER (WHERE points = 0)         AS lost,
+       SUM(goals_for)                             AS goals_for,
+       SUM(goals_against)                         AS goals_against,
+       SUM(goals_for) - SUM(goals_against)        AS goal_diff,
+       SUM(points)                                AS points,
+       RANK() OVER (PARTITION BY league_shortcut, season_start_year
+                    ORDER BY SUM(points) DESC,
+                             SUM(goals_for) - SUM(goals_against) DESC,
+                             SUM(goals_for) DESC) AS position
+FROM fact_team_match
+GROUP BY league_shortcut, season_start_year, team_id;
