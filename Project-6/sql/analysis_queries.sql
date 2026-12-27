@@ -137,19 +137,20 @@ GROUP BY t.team_name
 ORDER BY won_anyway DESC, times_behind_at_ht DESC, t.team_name
 LIMIT 10;
 
--- Q6a. Biggest comebacks: the winner was behind by 2 or more goals at some point (matches whose goal rows are complete).
-WITH goals_per_match AS (
-    SELECT match_id, COUNT(*) AS n_goals,
-           MAX(score_away_after - score_home_after) AS max_home_deficit,
-           MAX(score_home_after - score_away_after) AS max_away_deficit
-    FROM fact_goal GROUP BY match_id
-), comebacks AS (
-    SELECT m.*,
-           CASE WHEN m.home_goals_ft > m.away_goals_ft THEN g.max_home_deficit ELSE g.max_away_deficit END AS deficit
+-- Q6a. Biggest comebacks: the winner was behind by 2 or more goals at some point.
+--      Only matches whose goal rows are consistent with the final score (same number of goals, same last running score).
+WITH comebacks AS (
+    SELECT m.match_id, m.league_shortcut, m.season_start_year, m.matchday,
+           m.home_team_id, m.away_team_id, m.home_goals_ft, m.away_goals_ft,
+           CASE WHEN m.home_goals_ft > m.away_goals_ft THEN MAX(g.score_away_after - g.score_home_after)
+                ELSE MAX(g.score_home_after - g.score_away_after) END AS deficit
     FROM fact_match m
-    JOIN goals_per_match g USING (match_id)
+    JOIN fact_goal g USING (match_id)
     WHERE m.is_finished AND m.home_goals_ft <> m.away_goals_ft
-      AND g.n_goals = m.home_goals_ft + m.away_goals_ft
+    GROUP BY m.match_id
+    HAVING COUNT(*) = m.home_goals_ft + m.away_goals_ft
+       AND MAX(g.score_home_after) = m.home_goals_ft
+       AND MAX(g.score_away_after) = m.away_goals_ft
 )
 SELECT c.league_shortcut, c.season_start_year, c.matchday,
        th.team_name AS home_team, ta.team_name AS away_team,
@@ -162,44 +163,52 @@ WHERE c.deficit >= 2
 ORDER BY c.deficit DESC, ABS(c.home_goals_ft - c.away_goals_ft) DESC, c.season_start_year, c.match_id
 LIMIT 10;
 
--- Q6b. How many comebacks from 2 or more goals down, by league (matches whose goal rows are complete).
-WITH goals_per_match AS (
-    SELECT match_id, COUNT(*) AS n_goals,
-           MAX(score_away_after - score_home_after) AS max_home_deficit,
-           MAX(score_home_after - score_away_after) AS max_away_deficit
-    FROM fact_goal GROUP BY match_id
-)
-SELECT m.league_shortcut,
-       COUNT(*) AS matches_checked,
-       COUNT(*) FILTER (WHERE (m.home_goals_ft > m.away_goals_ft AND g.max_home_deficit >= 2)
-                           OR (m.away_goals_ft > m.home_goals_ft AND g.max_away_deficit >= 2)) AS comebacks_from_2_down
-FROM fact_match m
-JOIN goals_per_match g USING (match_id)
-WHERE m.is_finished AND m.home_goals_ft IS NOT NULL
-  AND g.n_goals = m.home_goals_ft + m.away_goals_ft
-GROUP BY m.league_shortcut
-ORDER BY m.league_shortcut;
-
--- Q7a. Late drama: goals after minute 85 that changed who was winning, drawing or losing (matches whose goal rows are complete).
-WITH complete_matches AS (
-    SELECT m.match_id, m.league_shortcut, m.home_goals_ft, m.away_goals_ft
+-- Q6b. How many comebacks from 2 or more goals down, by league (same consistent matches as Q6a).
+WITH per_match AS (
+    SELECT m.match_id, m.league_shortcut,
+           (m.home_goals_ft > m.away_goals_ft AND MAX(g.score_away_after - g.score_home_after) >= 2)
+        OR (m.away_goals_ft > m.home_goals_ft AND MAX(g.score_home_after - g.score_away_after) >= 2) AS comeback
     FROM fact_match m
-    JOIN (SELECT match_id, COUNT(*) AS n_goals FROM fact_goal GROUP BY match_id) g USING (match_id)
-    WHERE m.is_finished AND g.n_goals = m.home_goals_ft + m.away_goals_ft
+    JOIN fact_goal g USING (match_id)
+    WHERE m.is_finished AND m.home_goals_ft IS NOT NULL AND m.away_goals_ft IS NOT NULL
+    GROUP BY m.match_id
+    HAVING COUNT(*) = m.home_goals_ft + m.away_goals_ft
+       AND MAX(g.score_home_after) = m.home_goals_ft
+       AND MAX(g.score_away_after) = m.away_goals_ft
+)
+SELECT league_shortcut,
+       COUNT(*) AS matches_checked,
+       COUNT(*) FILTER (WHERE comeback) AS comebacks_from_2_down
+FROM per_match
+GROUP BY league_shortcut
+ORDER BY league_shortcut;
+
+-- Q7a. Late drama: goals after minute 85 that changed who was winning, drawing or losing (consistent matches only, as in Q6a).
+--      Everything is computed in one pass over the goal rows, so there is no second join on the aggregated goals.
+WITH goal_rows AS (
+    SELECT g.match_id, g.goal_id, g.minute,
+           g.score_home_after AS h, g.score_away_after AS a,
+           m.league_shortcut, m.home_goals_ft AS home_ft, m.away_goals_ft AS away_ft
+    FROM fact_goal g
+    JOIN fact_match m USING (match_id)
+    WHERE m.is_finished AND m.home_goals_ft IS NOT NULL AND m.away_goals_ft IS NOT NULL
 ), seq AS (
-    SELECT fg.match_id, fg.minute, fg.score_home_after AS h, fg.score_away_after AS a,
-           LAG(fg.score_home_after, 1, 0::smallint) OVER w AS h_before,
-           LAG(fg.score_away_after, 1, 0::smallint) OVER w AS a_before
-    FROM fact_goal fg
-    WINDOW w AS (PARTITION BY fg.match_id ORDER BY fg.score_home_after + fg.score_away_after, fg.goal_id)
+    SELECT *,
+           COUNT(*) OVER (PARTITION BY match_id) AS n_goals,
+           MAX(h)   OVER (PARTITION BY match_id) AS last_h,
+           MAX(a)   OVER (PARTITION BY match_id) AS last_a,
+           LAG(h, 1, 0::smallint) OVER w AS h_before,
+           LAG(a, 1, 0::smallint) OVER w AS a_before
+    FROM goal_rows
+    WINDOW w AS (PARTITION BY match_id ORDER BY h + a, goal_id)
 ), late AS (
-    SELECT c.league_shortcut, s.*,
-           SIGN(s.h_before - s.a_before) AS state_before,
-           SIGN(s.h - s.a) AS state_after,
-           SIGN(c.home_goals_ft - c.away_goals_ft) AS state_final
-    FROM seq s
-    JOIN complete_matches c USING (match_id)
-    WHERE s.minute > 85
+    SELECT league_shortcut,
+           SIGN(h_before - a_before) AS state_before,
+           SIGN(h - a) AS state_after,
+           SIGN(home_ft - away_ft) AS state_final
+    FROM seq
+    WHERE minute > 85
+      AND n_goals = home_ft + away_ft AND last_h = home_ft AND last_a = away_ft
 )
 SELECT league_shortcut,
        COUNT(*) AS goals_after_85,
@@ -240,28 +249,42 @@ WHERE NOT g.is_own_goal
 GROUP BY m.league_shortcut, m.season_start_year
 ORDER BY m.league_shortcut, m.season_start_year;
 
--- Q9a. Average attendance per stadium (only matches with a recorded attendance above 0, stadiums with at least 20 such matches).
-SELECT v.stadium, v.city,
+-- Q8c. How many goals have no scorer id, by season (explains thin top-scorer tables).
+SELECT m.season_start_year,
+       COUNT(*) AS goals,
+       COUNT(*) FILTER (WHERE g.scorer_id IS NULL OR g.scorer_id = 0) AS goals_without_scorer,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE g.scorer_id IS NULL OR g.scorer_id = 0) / COUNT(*), 1) AS pct_without_scorer
+FROM fact_goal g
+JOIN fact_match m USING (match_id)
+GROUP BY m.season_start_year
+ORDER BY m.season_start_year;
+
+-- Q9a. Average attendance per stadium (recorded attendance from 1 to 90,000, stadiums with at least 20 such matches).
+--      Values above 90,000 are typing errors (the biggest stadium holds about 81,000), see Q9c.
+--      The same stadium is stored under several spellings (for example Allianz Arena and Allianz-Arena), so I group by city and the stadium name without spaces and hyphens.
+SELECT MIN(v.stadium) AS stadium, v.city,
        COUNT(*) AS matches_with_attendance,
        ROUND(AVG(m.attendance)) AS avg_attendance,
        MAX(m.attendance) AS max_attendance
 FROM fact_match m
 JOIN dim_venue v USING (venue_id)
-WHERE m.attendance > 0
-GROUP BY v.stadium, v.city
+WHERE m.attendance BETWEEN 1 AND 90000
+GROUP BY v.city, LOWER(REGEXP_REPLACE(v.stadium, '[^[:alnum:]]', '', 'g'))
 HAVING COUNT(*) >= 20
 ORDER BY avg_attendance DESC
 LIMIT 15;
 
 -- Q9b. Does a bigger crowd mean more home points? Correlation of attendance with home points, raw and relative to the stadium's own average.
 WITH home_games AS (
-    SELECT m.league_shortcut, m.venue_id, m.attendance,
+    SELECT m.league_shortcut, m.attendance,
+           v.city || '|' || LOWER(REGEXP_REPLACE(v.stadium, '[^[:alnum:]]', '', 'g')) AS stadium_key,
            CASE WHEN m.home_goals_ft > m.away_goals_ft THEN 3
                 WHEN m.home_goals_ft = m.away_goals_ft THEN 1 ELSE 0 END AS home_points
     FROM fact_match m
-    WHERE m.is_finished AND m.home_goals_ft IS NOT NULL AND m.attendance > 0 AND m.venue_id IS NOT NULL
+    JOIN dim_venue v USING (venue_id)
+    WHERE m.is_finished AND m.home_goals_ft IS NOT NULL AND m.attendance BETWEEN 1 AND 90000
 ), rel AS (
-    SELECT *, attendance / AVG(attendance) OVER (PARTITION BY venue_id) AS relative_attendance
+    SELECT *, attendance / AVG(attendance) OVER (PARTITION BY stadium_key) AS relative_attendance
     FROM home_games
 )
 SELECT league_shortcut,
@@ -271,6 +294,15 @@ SELECT league_shortcut,
 FROM rel
 GROUP BY league_shortcut
 ORDER BY league_shortcut;
+
+-- Q9c. Implausible attendance values (above 90,000), excluded from Q9a and Q9b.
+SELECT m.match_id, m.league_shortcut, m.season_start_year, m.matchday,
+       t.team_name AS home_team, v.stadium, m.attendance
+FROM fact_match m
+JOIN dim_team t ON t.team_id = m.home_team_id
+LEFT JOIN dim_venue v ON v.venue_id = m.venue_id
+WHERE m.attendance > 90000
+ORDER BY m.attendance DESC;
 
 -- Q10a. The 10 single matchdays with the most goals.
 SELECT league_shortcut, season_start_year, matchday,
