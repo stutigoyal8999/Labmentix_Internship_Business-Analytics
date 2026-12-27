@@ -20,7 +20,7 @@ def upsert(conn, df, table, key_cols):
         action = "DO NOTHING"
     conn.execute(text(
         f"INSERT INTO {table} ({', '.join(cols)}) "
-        f"SELECT {', '.join(cols)} FROM {stage} "
+        f"SELECT {', '.join(cols)} FROM {stage} WHERE true "
         f"ON CONFLICT ({', '.join(key_cols)}) {action}"
     ))
     conn.execute(text(f"DROP TABLE {stage}"))

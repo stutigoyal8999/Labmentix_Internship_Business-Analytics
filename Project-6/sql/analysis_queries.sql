@@ -555,3 +555,77 @@ ORDER BY season_start_year;
 CREATE INDEX IF NOT EXISTS ix_match_home_kickoff ON fact_match (home_team_id, kickoff_utc);
 CREATE INDEX IF NOT EXISTS ix_match_away_kickoff ON fact_match (away_team_id, kickoff_utc);
 ANALYZE fact_match;
+
+-- Q19a. How much title probability did the simulation give the eventual champion? (bl1, one row per season)
+SELECT t.season_start_year AS season,
+       d.team_name AS champion,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 0)  AS before_season,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 10) AS after_md_10,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 17) AS after_md_17,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 25) AS after_md_25
+FROM v_season_table t
+JOIN dim_team d ON d.team_id = t.team_id
+JOIN sim_results s ON s.league_shortcut = t.league_shortcut
+                  AND s.season_start_year = t.season_start_year
+                  AND s.team_id = t.team_id
+WHERE t.league_shortcut = 'bl1' AND t.position = 1
+GROUP BY t.season_start_year, d.team_name
+ORDER BY t.season_start_year;
+
+-- Q19b. On average, how much title probability did the eventual champion have after each matchday? (bl1)
+SELECT s.as_of_matchday AS matchday,
+       COUNT(*) AS seasons,
+       ROUND(AVG(s.p_title), 3) AS avg_p_title_of_champion,
+       ROUND(MIN(s.p_title), 3) AS lowest,
+       ROUND(MAX(s.p_title), 3) AS highest
+FROM v_season_table t
+JOIN sim_results s ON s.league_shortcut = t.league_shortcut
+                  AND s.season_start_year = t.season_start_year
+                  AND s.team_id = t.team_id
+WHERE t.league_shortcut = 'bl1' AND t.position = 1
+  AND s.as_of_matchday IN (0, 5, 10, 15, 20, 25, 30, 34)
+GROUP BY s.as_of_matchday
+ORDER BY s.as_of_matchday;
+
+-- Q19c. Who finished with the most points above the pre-season expectation? (bl1 and bl2, top 10)
+SELECT t.league_shortcut, t.season_start_year AS season, d.team_name,
+       s.expected_points AS expected_before_season, t.points AS actual_points,
+       t.points - s.expected_points AS difference, t.position
+FROM v_season_table t
+JOIN dim_team d ON d.team_id = t.team_id
+JOIN sim_results s ON s.league_shortcut = t.league_shortcut
+                  AND s.season_start_year = t.season_start_year
+                  AND s.team_id = t.team_id
+WHERE s.as_of_matchday = 0
+ORDER BY difference DESC
+LIMIT 10;
+
+-- Q19d. Who finished with the most points below the pre-season expectation? (bl1 and bl2, bottom 10)
+SELECT t.league_shortcut, t.season_start_year AS season, d.team_name,
+       s.expected_points AS expected_before_season, t.points AS actual_points,
+       t.points - s.expected_points AS difference, t.position
+FROM v_season_table t
+JOIN dim_team d ON d.team_id = t.team_id
+JOIN sim_results s ON s.league_shortcut = t.league_shortcut
+                  AND s.season_start_year = t.season_start_year
+                  AND s.team_id = t.team_id
+WHERE s.as_of_matchday = 0
+ORDER BY difference ASC
+LIMIT 10;
+
+-- Q19e. Title race of one season after selected matchdays: title probability per team (bl1, 2023/24)
+SELECT d.team_name,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 0)  AS md_0,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 5)  AS md_5,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 10) AS md_10,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 15) AS md_15,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 20) AS md_20,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 25) AS md_25,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 30) AS md_30,
+       MAX(s.p_title) FILTER (WHERE s.as_of_matchday = 34) AS md_34
+FROM sim_results s
+JOIN dim_team d ON d.team_id = s.team_id
+WHERE s.league_shortcut = 'bl1' AND s.season_start_year = 2023
+GROUP BY d.team_name
+HAVING MAX(s.p_title) >= 0.05
+ORDER BY MAX(s.p_title) DESC, d.team_name;
