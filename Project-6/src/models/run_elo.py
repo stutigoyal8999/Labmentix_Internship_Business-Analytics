@@ -81,8 +81,10 @@ def store(engine, elo, pred, prm):
         upsert(conn, prm, "elo_params", ["param_name"])
 
 
-def run(engine, train_last_season=2018, test_first_season=2019):
-    run_quality_checks(engine, "core", enforce=True)            # ERROR rule failed -> exception -> stop here
+def run(engine, train_last_season=2018, test_first_season=2019, gates=True):
+    """gates=False lets the pipeline run the quality checks as stages of its own."""
+    if gates:
+        run_quality_checks(engine, "core", enforce=True)        # ERROR rule failed -> exception -> stop here
     matches = load_matches(engine)
     with logged_step(engine, "fit_elo") as stats:
         stats["rows_extracted"] = len(matches)
@@ -95,7 +97,8 @@ def run(engine, train_last_season=2018, test_first_season=2019):
         stats["rows_extracted"] = len(rated)
         store(engine, elo, pred, prm)
         stats["rows_loaded"] = len(elo) + len(pred) + len(prm)
-    run_quality_checks(engine, "marts", enforce=True)
+    if gates:
+        run_quality_checks(engine, "marts", enforce=True)
     return params, metrics
 
 

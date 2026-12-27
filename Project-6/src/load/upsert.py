@@ -11,8 +11,12 @@ def upsert(conn, df, table, key_cols):
     if df.empty:
         return 0
     stage = f"stg_{table}"
-    df.to_sql(stage, conn, if_exists="replace", index=False, method="multi", chunksize=2000)
     cols = list(df.columns)
+    # The staging table copies the column types of the target table. Letting pandas guess the types
+    # fails when a whole column of a batch is empty (it would guess text for a smallint column).
+    conn.execute(text(f"DROP TABLE IF EXISTS {stage}"))
+    conn.execute(text(f"CREATE TABLE {stage} AS SELECT {', '.join(cols)} FROM {table} WHERE false"))
+    df.to_sql(stage, conn, if_exists="append", index=False, method="multi", chunksize=2000)
     update_cols = [c for c in cols if c not in key_cols]
     if update_cols:
         action = "DO UPDATE SET " + ", ".join(f"{c} = EXCLUDED.{c}" for c in update_cols)
