@@ -3,6 +3,7 @@ import json
 import logging
 
 import pandas as pd
+from sqlalchemy import text
 
 from src.extract.fetch_raw import LEAGUES, RAW_DIR, SEASONS
 from src.load.run_log import logged_step
@@ -49,8 +50,29 @@ def build_validation(engine, raw_dir=RAW_DIR):
     return merged.sort_values(KEYS).reset_index(drop=True)
 
 
+EMPTY_TABLE_EXPLANATION = ("The official API table for this league-season is empty (all official points are 0). "
+                           "The table rebuilt from the match results is used instead.")
+
+
+def explain_empty_official_tables(conn):
+    """Write the known reason into `explanation` for every difference that comes from an empty official table.
+
+    Only league-seasons whose official points are all 0 are explained. Every other difference stays
+    unexplained on purpose, so that the ERROR rule `validation_exceptions_documented` still closes the
+    gate. Explanations that already exist (for example written by hand) are never overwritten.
+    Returns the number of rows explained."""
+    result = conn.execute(text("""
+        UPDATE table_validation SET explanation = :reason
+        WHERE points_diff <> 0 AND (explanation IS NULL OR explanation = '')
+          AND (league_shortcut, season_start_year) IN (
+              SELECT league_shortcut, season_start_year FROM table_validation
+              GROUP BY league_shortcut, season_start_year HAVING SUM(official_points) = 0)
+    """), {"reason": EMPTY_TABLE_EXPLANATION})
+    return result.rowcount
+
+
 def load_validation(engine, raw_dir=RAW_DIR):
-    """Upsert table_validation. The manual `explanation` column is never overwritten."""
+    """Upsert table_validation. An existing `explanation` is never overwritten."""
     with logged_step(engine, "load_table_validation") as stats:
         merged = build_validation(engine, raw_dir)
         known = set(pd.read_sql("SELECT team_id FROM dim_team", engine)["team_id"])
@@ -62,6 +84,9 @@ def load_validation(engine, raw_dir=RAW_DIR):
         columns = KEYS + ["official_points", "computed_points", "points_diff"]
         with engine.begin() as conn:
             stats["rows_loaded"] = upsert(conn, merged[columns], "table_validation", KEYS)
+            explained = explain_empty_official_tables(conn)
+        if explained:
+            log.info("%d differences explained: the official table of that league-season is empty", explained)
     return merged
 
 
