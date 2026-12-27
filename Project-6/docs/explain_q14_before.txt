@@ -1,54 +1,54 @@
-Nested Loop  (cost=686.17..703.96 rows=1 width=116) (actual time=1.721..1.758 rows=34.00 loops=1)
+Nested Loop  (cost=686.17..703.96 rows=1 width=116) (actual time=1.526..1.581 rows=34.00 loops=1)
   Join Filter: (t.team_id = f.team_id)
   Buffers: shared hit=350
-  ->  Subquery Scan on f  (cost=686.17..698.61 rows=2 width=41) (actual time=1.697..1.720 rows=34.00 loops=1)
+  ->  Subquery Scan on f  (cost=686.17..698.61 rows=2 width=41) (actual time=1.501..1.534 rows=34.00 loops=1)
         Filter: (f.season_start_year = 2025)
         Rows Removed by Filter: 510
         Buffers: shared hit=348
-        ->  WindowAgg  (cost=686.17..694.16 rows=356 width=45) (actual time=1.458..1.697 rows=544.00 loops=1)
+        ->  WindowAgg  (cost=686.17..694.16 rows=356 width=45) (actual time=1.212..1.506 rows=544.00 loops=1)
               Window: w AS (ORDER BY unnamed_subquery.kickoff_utc, unnamed_subquery.match_id ROWS BETWEEN '4'::bigint PRECEDING AND CURRENT ROW)
               Storage: Memory  Maximum Storage: 17kB
               Buffers: shared hit=348
               InitPlan expr_1
-                ->  Limit  (cost=3.70..3.70 rows=1 width=4) (actual time=0.083..0.084 rows=1.00 loops=1)
+                ->  Limit  (cost=3.70..3.70 rows=1 width=4) (actual time=0.056..0.057 rows=1.00 loops=1)
                       Buffers: shared hit=3
-                      ->  Sort  (cost=3.70..3.70 rows=1 width=4) (actual time=0.082..0.082 rows=1.00 loops=1)
+                      ->  Sort  (cost=3.70..3.70 rows=1 width=4) (actual time=0.056..0.056 rows=1.00 loops=1)
                             Sort Key: dim_team.team_id
                             Sort Method: quicksort  Memory: 25kB
                             Buffers: shared hit=3
-                            ->  Seq Scan on dim_team  (cost=0.00..3.69 rows=1 width=4) (actual time=0.029..0.077 rows=1.00 loops=1)
+                            ->  Seq Scan on dim_team  (cost=0.00..3.69 rows=1 width=4) (actual time=0.019..0.051 rows=1.00 loops=1)
                                   Filter: ((team_name)::text ~~* '%Bayern%'::text)
                                   Rows Removed by Filter: 54
                                   Buffers: shared hit=3
-              ->  Sort  (cost=682.44..683.33 rows=356 width=29) (actual time=1.446..1.463 rows=544.00 loops=1)
+              ->  Sort  (cost=682.44..683.33 rows=356 width=29) (actual time=1.198..1.230 rows=544.00 loops=1)
                     Sort Key: unnamed_subquery.kickoff_utc, unnamed_subquery.match_id
                     Sort Method: quicksort  Memory: 50kB
                     Buffers: shared hit=348
-                    ->  Result  (cost=87.98..667.36 rows=356 width=29) (actual time=0.299..1.352 rows=544.00 loops=1)
+                    ->  Result  (cost=87.98..667.36 rows=356 width=29) (actual time=0.191..1.114 rows=544.00 loops=1)
                           Buffers: shared hit=348
-                          ->  Append  (cost=87.98..663.80 rows=356 width=29) (actual time=0.299..1.298 rows=544.00 loops=1)
+                          ->  Append  (cost=87.98..663.80 rows=356 width=29) (actual time=0.190..1.077 rows=544.00 loops=1)
                                 Buffers: shared hit=348
-                                ->  Subquery Scan on unnamed_subquery  (cost=87.98..313.95 rows=178 width=29) (actual time=0.298..0.440 rows=272.00 loops=1)
+                                ->  Subquery Scan on unnamed_subquery  (cost=87.98..313.95 rows=178 width=29) (actual time=0.190..0.307 rows=272.00 loops=1)
                                       Buffers: shared hit=125
-                                      ->  Bitmap Heap Scan on fact_match  (cost=87.98..312.17 rows=178 width=75) (actual time=0.297..0.415 rows=272.00 loops=1)
+                                      ->  Bitmap Heap Scan on fact_match  (cost=87.98..312.17 rows=178 width=75) (actual time=0.190..0.286 rows=272.00 loops=1)
                                             Recheck Cond: (home_team_id = (InitPlan expr_1).col1)
                                             Filter: (is_finished AND (home_goals_ft IS NOT NULL) AND (away_goals_ft IS NOT NULL))
                                             Heap Blocks: exact=56
                                             Buffers: shared hit=125
-                                            ->  Bitmap Index Scan on uq_match_fixture  (cost=0.00..87.94 rows=178 width=0) (actual time=0.272..0.272 rows=272.00 loops=1)
+                                            ->  Bitmap Index Scan on uq_match_fixture  (cost=0.00..87.94 rows=178 width=0) (actual time=0.174..0.174 rows=272.00 loops=1)
                                                   Index Cond: (home_team_id = (InitPlan expr_1).col1)
                                                   Index Searches: 33
                                                   Buffers: shared hit=69
-                                ->  Subquery Scan on unnamed_subquery_1  (cost=0.00..348.07 rows=178 width=29) (actual time=0.054..0.833 rows=272.00 loops=1)
+                                ->  Subquery Scan on unnamed_subquery_1  (cost=0.00..348.07 rows=178 width=29) (actual time=0.041..0.748 rows=272.00 loops=1)
                                       Buffers: shared hit=223
-                                      ->  Seq Scan on fact_match fact_match_1  (cost=0.00..346.29 rows=178 width=75) (actual time=0.053..0.810 rows=272.00 loops=1)
+                                      ->  Seq Scan on fact_match fact_match_1  (cost=0.00..346.29 rows=178 width=75) (actual time=0.041..0.727 rows=272.00 loops=1)
                                             Filter: (is_finished AND (home_goals_ft IS NOT NULL) AND (away_goals_ft IS NOT NULL) AND (away_team_id = (InitPlan expr_1).col1))
                                             Rows Removed by Filter: 9520
                                             Buffers: shared hit=223
   ->  Materialize  (cost=0.00..3.82 rows=55 width=20) (actual time=0.001..0.001 rows=1.00 loops=34)
         Storage: Memory  Maximum Storage: 17kB
         Buffers: shared hit=2
-        ->  Seq Scan on dim_team t  (cost=0.00..3.55 rows=55 width=20) (actual time=0.015..0.015 rows=1.00 loops=1)
+        ->  Seq Scan on dim_team t  (cost=0.00..3.55 rows=55 width=20) (actual time=0.016..0.016 rows=1.00 loops=1)
               Buffers: shared hit=2
-Planning Time: 0.567 ms
-Execution Time: 1.852 ms
+Planning Time: 0.437 ms
+Execution Time: 1.689 ms
