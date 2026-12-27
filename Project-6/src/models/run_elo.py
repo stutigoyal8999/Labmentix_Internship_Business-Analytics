@@ -75,7 +75,7 @@ def store(engine, elo, pred, prm):
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM match_prediction"))
         conn.execute(text("DELETE FROM elo_rating"))
-        conn.execute(text("DELETE FROM elo_params"))
+        conn.execute(text("DELETE FROM elo_params WHERE param_name NOT LIKE 'goal%'"))   # keep the goal model of run_sim
         upsert(conn, elo, "elo_rating", ["team_id", "match_id"])
         upsert(conn, pred, "match_prediction", ["match_id"])
         upsert(conn, prm, "elo_params", ["param_name"])

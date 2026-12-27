@@ -65,9 +65,19 @@ def fit_goal_model_from_db(engine, params):
     return fit_goal_model(data["elo_diff"].astype(float), data["home_goals_ft"], data["away_goals_ft"])
 
 
+def store_goal_model(engine, goal_model):
+    """Keep the fitted goal model in elo_params (names goal_a_home, ...), so the app can draw scoreline probabilities."""
+    rows = pd.DataFrame({"param_name": [f"goal_{name}" for name in goal_model],
+                         "param_value": [round(float(v), 6) for v in goal_model.values()],
+                         "run_at": datetime.now(timezone.utc)})
+    with engine.begin() as conn:
+        upsert(conn, rows, "elo_params", ["param_name"])
+
+
 def simulate_all(engine, n_sims=10000, seed=42, leagues=None, seasons=None, step=1):
     params = read_elo_params(engine)
     goal_model = fit_goal_model_from_db(engine, params)
+    store_goal_model(engine, goal_model)
     log.info("Goal model: home log-mean = %.3f + %.3f * d/400, away log-mean = %.3f + %.3f * d/400",
              goal_model["a_home"], goal_model["b_home"], goal_model["a_away"], goal_model["b_away"])
     fixtures = pd.read_sql(text(FIXTURE_SQL), engine)
