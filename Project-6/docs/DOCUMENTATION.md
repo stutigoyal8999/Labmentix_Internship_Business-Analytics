@@ -102,7 +102,7 @@ Design decisions:
 
 ![ER diagram](er_diagram.png)
 
-The schema is a small star schema around `fact_match`, with model outputs and operational tables next to it. The full DDL is in `sql/01_schema.sql` and every column is described in [data_dictionary.md](data_dictionary.md).
+The schema is a small star schema around `fact_match`, with model outputs and operational tables next to it. The full DDL is in `sql/schema.sql` and every column is described in [data_dictionary.md](data_dictionary.md).
 
 | Group | Tables | Grain |
 |---|---|---|
@@ -118,7 +118,7 @@ Integrity is enforced by the database itself, not only by my code:
 - `CHECK` constraints: home team differs from away team, matchday between 1 and 34, goals and attendance not negative, probabilities between 0 and 1, and `points_diff = computed_points - official_points`.
 - A unique constraint `uq_match_fixture` on (league, season, home team, away team), so the same fixture cannot be loaded twice.
 
-Indexes (`sql/02_indexes.sql`): `ix_match_league_season_day`, `ix_goal_match`, `ix_elo_match`, `ix_dq_run`, and the two indexes `ix_match_home_kickoff` and `ix_match_away_kickoff` that I added after the EXPLAIN ANALYZE test (section 10).
+Indexes (`sql/indexes.sql`): `ix_match_league_season_day`, `ix_goal_match`, `ix_elo_match`, `ix_dq_run`, and the two indexes `ix_match_home_kickoff` and `ix_match_away_kickoff` that I added after the EXPLAIN ANALYZE test (section 10).
 
 The view `fact_team_match` turns every match into two rows, one per team, with goals for, goals against and points. Season tables, streaks and rolling form are all built on it.
 
@@ -227,7 +227,7 @@ The 2010 rows carry no information: all teams start at 1500, so every team has a
 
 ## 9. SQL analysis and key insights
 
-All 18 queries from the brief are in `sql/03_analysis_queries.sql`, each numbered and explained. The bonus queries Q19a to Q19e (simulation checks) are at the end of the file. In the notebook `notebooks/api_exploration.ipynb`, every result has a Markdown cell with my insights. Here are the main ones.
+All 18 queries from the brief are in `sql/analysis_queries.sql`, each numbered and explained. The bonus queries Q19a to Q19e (simulation checks) are at the end of the file. In the notebook `notebooks/api_exploration.ipynb`, every result has a Markdown cell with my insights. Here are the main ones.
 
 ### Home advantage and COVID (Q2, Q3, Q9)
 
@@ -317,7 +317,8 @@ A different kind of problem was the slow Q7a (section 13). There, the fix was to
 
 ![Full pipeline run](screenshots/pipeline_full_run.png)
 ![Incremental pipeline run](screenshots/pipeline_incremental_run.png)
-![etl_run_log](screenshots/etl_run_log.png)
+![etl_run_log, part 1](screenshots/etl_run_log_1.png)
+![etl_run_log, part 2](screenshots/etl_run_log_2.png)
 
 **Tests: 54 pytest tests, all passing** (`python -m pytest`).
 
@@ -345,7 +346,7 @@ Start with `python -m streamlit run app/main.py`. The app contains no business l
 | Model Report Card | Brier scores, per-season comparison and calibration | ![](screenshots/app_6a_model_report_card.png) |
 | Data Health | Last run, every quality rule and its result | ![](screenshots/app_7_data_health.png) |
 
-Example from my screenshots: for Bayern against Leverkusen on matchday 34 of 2025/26 (ratings 1970 and 1799), the Elo model gives 67.4% / 20.4% / 12.2% for home win, draw and away win. The Poisson model gives 65.9% / 19.4% / 14.6%, with 2-0 as the most likely score (11.0%).
+Example from my screenshots: for Bayern against Dortmund at the end of 2025/26 (ratings 1970 and 1825), the Elo model gives 64.0% / 22.1% / 14.0% for home win, draw and away win. The Poisson model gives 62.8% / 20.6% / 16.6%, with 2-0 as the most likely score (10.6%) and expected goals of 2.04 against 0.94.
 
 ## 13. Challenges and solutions
 
@@ -469,6 +470,6 @@ python -m pytest
 python -m streamlit run app/main.py
 ```
 
-The SQL files are `sql/01_schema.sql` (tables and views), `sql/02_indexes.sql` (indexes) and `sql/03_analysis_queries.sql` (all analysis queries). The notebook `notebooks/api_exploration.ipynb` shows the exploration, the analysis queries with their insights, the data-quality evidence and the EXPLAIN ANALYZE test.
+The SQL files are `sql/schema.sql` (tables and views), `sql/indexes.sql` (indexes) and `sql/analysis_queries.sql` (all analysis queries). The notebook `notebooks/api_exploration.ipynb` shows the exploration, the analysis queries with their insights, the data-quality evidence and the EXPLAIN ANALYZE test.
 
 **Sources:** OpenLigaDB (https://www.openligadb.de/). Bundesliga record of 53 unbeaten matches: Guinness World Records and bundesliga.com, as cited in my notebook (Q13).

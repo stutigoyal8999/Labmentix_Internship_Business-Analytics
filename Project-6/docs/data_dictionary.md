@@ -1,6 +1,6 @@
 # Data dictionary
 
-Database: PostgreSQL. DDL: `sql/01_schema.sql`. "Source" shows where a column comes from: **API** is OpenLigaDB, **derived** is calculated by my code.
+Database: PostgreSQL. DDL: `sql/schema.sql`. "Source" shows where a column comes from: **API** is OpenLigaDB, **derived** is calculated by my code.
 
 ## dim_league
 One row per league.
