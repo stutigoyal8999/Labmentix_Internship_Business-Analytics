@@ -119,6 +119,11 @@ def parse_goals(match, rejected=None):
                 rejected.append({"goal_id": goal.get("goalID"), "match_id": match["matchID"],
                                  "reason": "missing running score"})
             continue
+        if goal["scoreTeam1"] == 0 and goal["scoreTeam2"] == 0:
+            if rejected is not None:
+                rejected.append({"goal_id": goal.get("goalID"), "match_id": match["matchID"],
+                                 "reason": "placeholder row (running score 0-0)"})
+            continue
         name = goal.get("goalGetterName")
         rows.append({
             "goal_id": goal["goalID"],
