@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import plotly.express as px
 import streamlit as st
 
-from common import LEAGUES, query, require, season_label
+from common import LEAGUES, RESULT_COLORS, query, require, season_label
 
 st.title("🏟️ Home Advantage Lab")
 st.caption("How big is home advantage, what happened without fans, and does the Elo model still capture it?")
@@ -30,7 +30,7 @@ with tab_seasons:
     long = rates.melt(id_vars=["season", "season_label"], value_vars=["home_win", "draw", "away_win"],
                       var_name="result", value_name="percent")
     long["result"] = long["result"].map({"home_win": "Home win", "draw": "Draw", "away_win": "Away win"})
-    fig = px.line(long, x="season_label", y="percent", color="result", markers=True,
+    fig = px.line(long, x="season_label", y="percent", color="result", markers=True, color_discrete_map=RESULT_COLORS,
                   labels={"season_label": "", "percent": "% of matches", "result": ""},
                   title="Share of home wins, draws and away wins")
     st.plotly_chart(fig, width="stretch")
@@ -38,8 +38,8 @@ with tab_seasons:
     highest = rates.loc[rates["home_win"].idxmax()]
     cols = st.columns(3)
     cols[0].metric("Average home win rate", f"{rates['home_win'].mean():.1f}%")
-    cols[1].metric("Highest", f"{highest['home_win']:.1f}%", season_label(highest["season"]), delta_color="off")
-    cols[2].metric("Lowest", f"{lowest['home_win']:.1f}%", season_label(lowest["season"]), delta_color="off")
+    cols[1].metric("Highest", f"{highest['home_win']:.1f}%", season_label(highest["season"]), delta_color="off", delta_arrow="off")
+    cols[2].metric("Lowest", f"{lowest['home_win']:.1f}%", season_label(lowest["season"]), delta_color="off", delta_arrow="off")
     st.dataframe(rates.drop(columns="season_label"), hide_index=True, width="stretch")
 
 with tab_ghost:
@@ -63,7 +63,7 @@ with tab_ghost:
     require(ghost)
     fig = px.bar(ghost.melt(id_vars="period", value_vars=["home_win", "draw", "away_win"], var_name="result",
                             value_name="percent").replace({"home_win": "Home win", "draw": "Draw", "away_win": "Away win"}),
-                 x="period", y="percent", color="result", barmode="group",
+                 x="period", y="percent", color="result", barmode="group", color_discrete_map=RESULT_COLORS,
                  labels={"period": "", "percent": "% of matches", "result": ""})
     st.plotly_chart(fig, width="stretch")
     st.dataframe(ghost, hide_index=True, width="stretch")
@@ -85,7 +85,7 @@ with tab_model:
     fig = px.line(drift.melt(id_vars=["season", "season_label"],
                              value_vars=["actual_home_win", "predicted_home_win"], var_name="series", value_name="percent")
                   .replace({"actual_home_win": "Actual home wins", "predicted_home_win": "Model: average P(home win)"}),
-                  x="season_label", y="percent", color="series", markers=True,
+                  x="season_label", y="percent", color="series", markers=True, color_discrete_sequence=["#4C9BE8", "#9AA0A6"],
                   labels={"season_label": "", "percent": "%", "series": ""},
                   title="Home wins: reality against the average prediction")
     st.plotly_chart(fig, width="stretch")

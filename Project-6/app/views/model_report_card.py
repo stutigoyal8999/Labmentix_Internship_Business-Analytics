@@ -7,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import model_params, query, require, season_label
+from common import RESULT_COLORS, model_params, query, require, season_label
 
 st.title("📋 Model Report Card")
 st.caption("How good are the Elo predictions on seasons the model never saw? The parameters were fitted on the "
@@ -59,10 +59,11 @@ by_season["season_label"] = by_season["season"].map(season_label)
 fig = px.bar(by_season.melt(id_vars=["season", "season_label", "set"], value_vars=["brier_elo", "brier_baseline"],
                             var_name="model", value_name="brier").replace(
                  {"brier_elo": "Elo model", "brier_baseline": "Naive baseline"}),
-             x="season_label", y="brier", color="model", barmode="group",
+             x="season_label", y="brier", color="model", barmode="group", color_discrete_sequence=["#4C9BE8", "#9AA0A6"],
              labels={"season_label": "", "brier": "Brier score", "model": ""})
 fig.update_yaxes(range=[0.5, 0.7])
 fig.add_vline(x=train_last - train_first - 0.5, line_dash="dot", annotation_text="test seasons start")
+fig.update_layout(height=450)
 st.plotly_chart(fig, width="stretch")
 st.dataframe(by_season[["season", "set", "matches", "brier_elo", "brier_baseline"]], hide_index=True, width="stretch")
 st.caption("The first season (burn-in) is left out: all ratings start at 1500, so there is nothing to predict from.")
@@ -89,12 +90,14 @@ calibration = query("""
 """, {"train_last": train_last})
 require(calibration, "No test seasons with predictions yet.")
 fig = px.scatter(calibration, x="predicted_pct", y="observed_pct", color="outcome", size="matches",
+                 color_discrete_map=RESULT_COLORS, size_max=28,
                  labels={"predicted_pct": "Predicted probability (%)", "observed_pct": "Observed frequency (%)",
                          "outcome": ""})
 fig.add_trace(go.Scatter(x=[0, 100], y=[0, 100], mode="lines", line=dict(dash="dot", color="grey"),
                          name="perfect calibration"))
 fig.update_xaxes(range=[0, 100])
 fig.update_yaxes(range=[0, 100])
+fig.update_layout(height=620)
 st.plotly_chart(fig, width="stretch")
 st.caption("The size of a dot is the number of matches in that probability band. "
            "Draw probabilities hardly vary between matches, so all draw points sit close together.")

@@ -1,0 +1,11 @@
+flowchart TB
+    A["1 extract<br/>OpenLigaDB to data/raw (64 JSON files)"] --> B["2 load<br/>parse and upsert 5 tables"]
+    B --> C["3 validate<br/>rebuilt tables vs official tables"]
+    C --> D["4 dq_core: 15 rules<br/>5 ERROR, 10 WARN"]
+    D -->|"ERROR rule fails"| X["GATE CLOSED<br/>stop, exit code 2,<br/>model tables untouched"]
+    D -->|"gate open"| E["5 elo<br/>fit on 2010-2018, rate all matches"]
+    E --> F["6 dq_marts: 4 rules"]
+    F --> G["7 simulate<br/>10,000 seasons per league-season and matchday"]
+    G --> H["8 dq_marts (final)"]
+    H --> I["Streamlit app, 7 pages, SQL only"]
+    style X fill:#fde2e0,stroke:#c0392b

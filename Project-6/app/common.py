@@ -14,6 +14,8 @@ if str(ROOT) not in sys.path:
 from src.load.schema import get_engine  # noqa: E402
 
 LEAGUES = {"bl1": "1. Bundesliga", "bl2": "2. Bundesliga"}
+# One colour per result, used in every chart so that the same thing always looks the same.
+RESULT_COLORS = {"Home win": "#4C9BE8", "Draw": "#F2C14E", "Away win": "#E8604C"}
 
 
 @st.cache_resource

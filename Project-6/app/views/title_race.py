@@ -28,9 +28,11 @@ require(curve, "No simulation stored for this league and season. Run the pipelin
 contenders = curve.groupby("team")["chance"].max()
 contenders = contenders[contenders >= 5].index
 fig = px.line(curve[curve["team"].isin(contenders)], x="matchday", y="chance", color="team",
+              color_discrete_sequence=px.colors.qualitative.Bold,
               labels={"matchday": "After matchday (0 = before the season)", "chance": "Chance (%)", "team": ""},
               title=f"{metric_label}: teams that reached at least 5 percent at some point")
 fig.update_yaxes(range=[0, 100])
+fig.update_layout(height=480)
 st.plotly_chart(fig, width="stretch")
 
 st.subheader("Pre-season expectation against reality")

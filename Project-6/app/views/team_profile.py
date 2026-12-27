@@ -40,7 +40,7 @@ titles = int(((seasons["league_shortcut"] == "bl1") & (seasons["position"] == 1)
 bl1_seasons = int((seasons["league_shortcut"] == "bl1").sum())
 cols = st.columns(4)
 cols[0].metric("Current Elo rating", f"{history['rating'].iloc[-1]:.0f}")
-cols[1].metric("Peak rating", f"{peak['rating']:.0f}", f"{peak['kickoff_utc']:%d %b %Y}", delta_color="off")
+cols[1].metric("Peak rating", f"{peak['rating']:.0f}", f"on {peak['kickoff_utc']:%d %b %Y}", delta_color="off", delta_arrow="off")
 cols[2].metric("Seasons in the 1. Bundesliga", bl1_seasons)
 cols[3].metric("Titles in the 1. Bundesliga", titles)
 
