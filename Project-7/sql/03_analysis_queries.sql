@@ -119,9 +119,10 @@ HAVING COUNT(*) >= 3
 ORDER BY c.city_name, start_date;
 
 -- TASK 8: The longest heatwave in each year across all cities; which cities appear most often?
--- A heatwave belongs to the year in which it starts. If several cities tie for the longest
--- one of a year, all of them are listed. years_as_longest counts in how many years the city
--- holds (or shares) the longest heatwave, so the highest values answer the second question.
+-- A heatwave belongs to the year in which it starts. If several heatwaves tie for the longest
+-- one of a year, all of them are listed (different cities, or even the same city twice).
+-- years_as_longest counts in how many DIFFERENT years the city holds (or shares) the longest
+-- heatwave, so the highest values answer the second question.
 WITH hot_days AS (
     SELECT
         city_id,
@@ -149,19 +150,27 @@ ranked AS (
         RANK() OVER (PARTITION BY EXTRACT(YEAR FROM h.start_date)
                      ORDER BY h.length_days DESC) AS rank_in_year
     FROM heatwaves h
+),
+winners AS (
+    SELECT * FROM ranked WHERE rank_in_year = 1
+),
+city_years AS (
+    SELECT city_id, COUNT(DISTINCT year) AS years_as_longest
+    FROM winners
+    GROUP BY city_id
 )
 SELECT
-    r.year,
+    w.year,
     c.city_name,
-    r.start_date,
-    r.end_date,
-    r.length_days,
-    r.peak_temp_c,
-    COUNT(*) OVER (PARTITION BY c.city_name) AS years_as_longest
-FROM ranked r
+    w.start_date,
+    w.end_date,
+    w.length_days,
+    w.peak_temp_c,
+    y.years_as_longest
+FROM winners w
 JOIN dim_city c USING (city_id)
-WHERE r.rank_in_year = 1
-ORDER BY r.year, c.city_name;
+JOIN city_years y USING (city_id)
+ORDER BY w.year, c.city_name, w.start_date;
 
 -- TASK 9: Warming trend per city: REGR_SLOPE of the annual mean temperature, per decade
 -- x is year_fraction = year + 0.5 (the middle of the year), y is the annual mean of the
@@ -215,3 +224,66 @@ JOIN dim_city c USING (city_id)
 JOIN dim_date d USING (date_key)
 GROUP BY c.city_name, d.year
 ORDER BY c.city_name, d.year;
+
+-- TASK 11: Rolling 8-hour ozone mean per city, then the daily maximum (this builds o3_max8h)
+-- The window is the current hour and the 7 hours before it (ROWS BETWEEN 7 PRECEDING AND
+-- CURRENT ROW). A window counts only when at least 6 of its 8 hours have a value, and it is
+-- assigned to the UTC day in which it ends. sql/04_build_fact_air_daily.sql uses the same
+-- window to fill fact_air_daily.o3_max8h; this query is the readable version of it.
+WITH rolling AS (
+    SELECT
+        city_id,
+        ts_utc,
+        CASE WHEN COUNT(o3_ugm3) OVER w >= 6 THEN AVG(o3_ugm3) OVER w END AS o3_8h_mean
+    FROM fact_air_hourly
+    WINDOW w AS (PARTITION BY city_id ORDER BY ts_utc
+                 ROWS BETWEEN 7 PRECEDING AND CURRENT ROW)
+)
+SELECT
+    c.city_name,
+    (r.ts_utc AT TIME ZONE 'UTC')::date AS date_key,
+    ROUND(MAX(r.o3_8h_mean), 2)         AS o3_max8h
+FROM rolling r
+JOIN dim_city c USING (city_id)
+GROUP BY c.city_name, (r.ts_utc AT TIME ZONE 'UTC')::date
+ORDER BY c.city_name, date_key;
+
+-- TASK 12: Wind and rain against PM10, per city
+-- corr_wind_pm10 is the correlation between the daily maximum wind and the daily mean PM10
+-- (-1 to +1; a negative value means windier days are cleaner). A rain day has more than 1 mm
+-- of precipitation; a dry day has 1 mm or less, so every day with data is in one group.
+-- Days without a PM10 mean (fewer than 18 hours) are left out.
+SELECT
+    c.city_name,
+    COUNT(*)                                                AS days_used,
+    ROUND(CORR(w.wind_max_kmh, a.pm10_mean)::numeric, 3)    AS corr_wind_pm10,
+    ROUND(AVG(a.pm10_mean) FILTER (WHERE w.precipitation_mm > 1), 2)  AS avg_pm10_rain_days,
+    ROUND(AVG(a.pm10_mean) FILTER (WHERE w.precipitation_mm <= 1), 2) AS avg_pm10_dry_days,
+    ROUND(AVG(a.pm10_mean) FILTER (WHERE w.precipitation_mm > 1)
+        - AVG(a.pm10_mean) FILTER (WHERE w.precipitation_mm <= 1), 2) AS rain_minus_dry
+FROM fact_weather_daily w
+JOIN fact_air_daily a USING (city_id, date_key)
+JOIN dim_city c USING (city_id)
+WHERE a.pm10_mean IS NOT NULL
+  AND w.wind_max_kmh IS NOT NULL
+  AND w.precipitation_mm IS NOT NULL
+GROUP BY c.city_name
+ORDER BY corr_wind_pm10, c.city_name;
+
+-- TASK 13: Do hot days have more ozone? Average o3_max8h on days with a maximum of at least
+-- 30 degrees C against days with a maximum below 25, per city
+-- Days from 25 up to (but not including) 30 belong to neither group. Days without an
+-- o3_max8h value are not counted.
+SELECT
+    c.city_name,
+    COUNT(a.o3_max8h) FILTER (WHERE w.temp_max_c >= 30)              AS hot_days_used,
+    ROUND(AVG(a.o3_max8h) FILTER (WHERE w.temp_max_c >= 30), 2)      AS avg_o3_hot_days,
+    COUNT(a.o3_max8h) FILTER (WHERE w.temp_max_c < 25)               AS cool_days_used,
+    ROUND(AVG(a.o3_max8h) FILTER (WHERE w.temp_max_c < 25), 2)       AS avg_o3_cool_days,
+    ROUND(AVG(a.o3_max8h) FILTER (WHERE w.temp_max_c >= 30)
+        - AVG(a.o3_max8h) FILTER (WHERE w.temp_max_c < 25), 2)       AS hot_minus_cool
+FROM fact_weather_daily w
+JOIN fact_air_daily a USING (city_id, date_key)
+JOIN dim_city c USING (city_id)
+GROUP BY c.city_name
+ORDER BY hot_minus_cool DESC NULLS LAST, c.city_name;

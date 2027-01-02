@@ -123,20 +123,24 @@ def test_task7_heatwaves_need_3_consecutive_days_and_a_gap_ends_a_run(db):
                       (dt.date(2024, 7, 8), dt.date(2024, 7, 11), 4, 35.0)]
 
 
-def test_task8_longest_heatwave_per_year_keeps_ties_and_counts_cities(db):
+def test_task8_longest_heatwave_per_year_keeps_ties_and_counts_years_not_rows(db):
     engine, city_a = db
     city_b = _second_city(engine)
     def wave(start, length):
         return [(f"{start[:8]}{int(start[8:]) + i:02d}", 31.0, 10.0, 20.0, 0.0)
                 for i in range(length)]
-    _load(engine, city_a, wave("2015-07-01", 3) + wave("2016-07-01", 4),
+    # Testburg has TWO 4-day heatwaves in 2016 (July and September): both tie for the longest.
+    _load(engine, city_a,
+          wave("2015-07-01", 3) + wave("2016-07-01", 4) + wave("2016-09-01", 4),
           first="2015-01-01", last="2016-12-31")
     _load(engine, city_b, wave("2015-07-01", 5) + wave("2016-07-01", 4),
           first="2015-01-01", last="2016-12-31")
-    result = [(r.year, r.city_name, r.length_days, r.years_as_longest) for r in _run(engine, 8)]
-    # 2015: Otherburg 5 days beats Testburg 3. 2016: both have 4 days, so both are listed.
-    assert result == [(2015, "Otherburg", 5, 2), (2016, "Otherburg", 4, 2),
-                      (2016, "Testburg", 4, 1)]
+    result = [(r.year, r.city_name, r.start_date.month, r.length_days, r.years_as_longest)
+              for r in _run(engine, 8)]
+    # 2015: Otherburg 5 days beats Testburg 3.
+    # 2016: all three 4-day heatwaves are listed, but Testburg counts as ONE year, not two.
+    assert result == [(2015, "Otherburg", 7, 5, 2), (2016, "Otherburg", 7, 4, 2),
+                      (2016, "Testburg", 7, 4, 1), (2016, "Testburg", 9, 4, 1)]
 
 
 def test_task9_trend_is_the_slope_of_the_annual_means_per_decade(db):
@@ -167,3 +171,63 @@ def test_task10_counts_days_strictly_above_15_and_ignores_missing_means(db):
     result = [(r.year, r.days_above_15, r.days_with_data) for r in _run(engine, 10)]
     # 2024: 15.01 and 20.0 are above 15 (15.0 is not); the NULL day has no mean
     assert result == [(2024, 2, 3), (2025, 1, 1)]
+
+
+def _daily_air(engine, city_id, rows):
+    """rows: (date, pm10_mean, o3_max8h). Fills fact_air_daily (dim_date must exist)."""
+    with engine.begin() as conn:
+        for day, pm10, o3 in rows:
+            conn.execute(text(
+                "INSERT INTO fact_air_daily (city_id, date_key, pm10_mean, o3_max8h, "
+                "hours_present) VALUES (:c, :d, :p, :o, 24)"),
+                {"c": city_id, "d": day, "p": pm10, "o": o3})
+
+
+def test_task11_rolling_ozone_matches_the_hand_value_and_the_daily_table(db):
+    from tests.test_database import _add_dates, _build_daily, _hourly
+    engine, city_id = db
+    daily = _build_daily(engine, _hourly(city_id, days=2))   # ozone = hour x 10
+    rows = _run(engine, 11)
+    # Best window ends at 23:00 and holds hours 16 to 23: (160 + ... + 230) / 8 = 195.00
+    assert [(r.date_key, float(r.o3_max8h)) for r in rows] == [
+        (dt.date(2024, 7, 1), 195.00), (dt.date(2024, 7, 2), 195.00)]
+    # The readable query and the table built by the pipeline give the same numbers
+    assert all(float(daily[r.date_key].o3_max8h) == float(r.o3_max8h) for r in rows)
+
+
+def test_task12_correlation_and_rain_against_dry_days(db):
+    engine, city_id = db
+    #        wind  rain  pm10
+    data = [(10.0, 0.0, 40.0), (20.0, 2.0, 30.0), (30.0, 0.5, 20.0), (40.0, 1.0, 10.0)]
+    days = pd.date_range("2024-07-01", periods=4).strftime("%Y-%m-%d")
+    weather = [(d, 20.0, 10.0, 15.0, rain) for d, (_, rain, _) in zip(days, data)]
+    _load(engine, city_id, weather)
+    with engine.begin() as conn:
+        for d, (wind, _, _) in zip(days, data):
+            conn.execute(text("UPDATE fact_weather_daily SET wind_max_kmh = :w "
+                              "WHERE city_id = :c AND date_key = :d"), {"w": wind, "c": city_id, "d": d})
+    _daily_air(engine, city_id, [(d, pm10, None) for d, (_, _, pm10) in zip(days, data)])
+    (row,) = _run(engine, 12)
+    assert row.days_used == 4
+    assert float(row.corr_wind_pm10) == -1.0           # pm10 falls by 10 for every +10 of wind
+    assert float(row.avg_pm10_rain_days) == 30.00      # only day 2 has more than 1 mm
+    assert float(row.avg_pm10_dry_days) == 23.33       # (40 + 20 + 10) / 3; exactly 1.0 mm is dry
+    assert float(row.rain_minus_dry) == 6.67           # 30 - 23.33
+
+
+def test_task13_ozone_on_hot_days_against_cool_days(db):
+    engine, city_id = db
+    #        tmax   o3_max8h
+    data = [(30.0, 120.0),    # hot (30 counts)
+            (35.0, 140.0),    # hot
+            (24.9, 80.0),     # cool (below 25)
+            (20.0, 60.0),     # cool
+            (27.0, 500.0),    # between 25 and 30: in neither group
+            (33.0, None)]     # hot, but no ozone value: not counted
+    days = pd.date_range("2024-07-01", periods=6).strftime("%Y-%m-%d")
+    _load(engine, city_id, [(d, t, 10.0, 15.0, 0.0) for d, (t, _) in zip(days, data)])
+    _daily_air(engine, city_id, [(d, 20.0, o3) for d, (_, o3) in zip(days, data)])
+    (row,) = _run(engine, 13)
+    assert (row.hot_days_used, float(row.avg_o3_hot_days)) == (2, 130.00)    # (120 + 140) / 2
+    assert (row.cool_days_used, float(row.avg_o3_cool_days)) == (2, 70.00)   # (80 + 60) / 2
+    assert float(row.hot_minus_cool) == 60.00
