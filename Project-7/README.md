@@ -6,6 +6,10 @@ Streamlit app.
 
 This is Project 7 of my Labmentix Business Analytics internship.
 
+**Live app: https://climate-air-quality-stutigoyal.streamlit.app/**
+
+![Live app, Overview page](docs/screenshots/live_app_overview.png)
+
 Data source: Open-Meteo.com (licence CC BY 4.0). Air quality values are the CAMS European
 air quality reanalysis (about 11 km grid) served by Open-Meteo. They are modelled values,
 not station measurements.
@@ -152,20 +156,15 @@ The sidebar has the filters city, year range and pollutant. Pages:
 
 The footer of every page reads "Source: Open-Meteo.com". Screenshots are in docs/screenshots/.
 
-## Documentation
+### Live deployment
 
-All documents are in the docs folder.
-
-| File | Content |
-|---|---|
-| Project_documentation.pdf | Workflow, methodology, schema design, data quality, pipeline, testing, app, challenges, limitations and a full setup guide, with workflow diagrams |
-| Insights_report.pdf | Findings with charts, data quality summary, query speed evidence and recommendations |
-| Data_dictionary.pdf | Every table and column with type, unit and meaning, the 17 quality rules and the indexes |
-| SQL_document.pdf | All SQL in one document: schema, indexes, build SQL and tasks 1 to 16 with results |
-| ER_diagram.png | Entity relationship diagram |
-
-The query results (CSV files), the EXPLAIN ANALYZE plans and all screenshots are in
-docs/query_results/ and docs/screenshots/.
+The app runs on Streamlit Community Cloud at https://climate-air-quality-stutigoyal.streamlit.app/.
+The database is a free Neon PostgreSQL project, filled by running this same pipeline against it
+with `python -m src.pipeline --skip-extract` (same row counts as the local database). The
+connection string is a Streamlit secret called `DATABASE_URL` and is never in GitHub. The deployed
+app installs only `app/requirements.txt`. Two things differ online: the free database sleeps after a few
+minutes, so the first load after a quiet period can take a few seconds, and the Data health page
+shows the run log of the online database (the load run), not the full local run log.
 
 ## Findings in short
 
@@ -193,7 +192,7 @@ Project-7/
   sql/            01_schema, 02_indexes, 03_analysis_queries, 04_build_fact_air_daily, 05_task16_mv_o3_max8h
   tests/          pytest tests
   notebooks/      API exploration notebook
-  docs/           documents (see below), ER diagram, query results, screenshots
+  docs/           ER diagram, data dictionary, query results, screenshots
   data/raw/       raw JSON from the API (not committed)
   logs/           extract and pipeline logs (not committed)
 ```
