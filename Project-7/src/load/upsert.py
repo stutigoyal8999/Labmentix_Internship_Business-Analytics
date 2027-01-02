@@ -27,12 +27,13 @@ def upsert(conn, frame, table, key_cols):
                   f"WHERE ({old}) IS DISTINCT FROM ({new})")
     else:
         action = "DO NOTHING"
-    sql = (f"INSERT INTO {table} ({', '.join(columns)}) "
+    sql = (f"WITH changed AS ("
+           f"INSERT INTO {table} ({', '.join(columns)}) "
            f"SELECT {', '.join(columns)} FROM {stage} "
            f"ON CONFLICT ({', '.join(key_cols)}) {action} "
-           f"RETURNING (xmax = 0) AS inserted")
-    changed = conn.execute(text(sql)).all()
+           f"RETURNING (xmax = 0) AS inserted) "
+           f"SELECT count(*) FILTER (WHERE inserted), "
+           f"count(*) FILTER (WHERE NOT inserted) FROM changed")
+    inserted, updated = conn.execute(text(sql)).one()
     conn.execute(text(f"DROP TABLE {stage}"))
-    inserted = sum(1 for (was_inserted,) in changed if was_inserted)
-    updated = len(changed) - inserted
-    return inserted, updated, len(frame) - len(changed)
+    return inserted, updated, len(frame) - inserted - updated

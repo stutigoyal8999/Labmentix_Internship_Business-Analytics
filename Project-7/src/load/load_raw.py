@@ -5,21 +5,25 @@ The database can be rebuilt from data/raw/ alone, without calling any API.
 Usage:
     python -m src.load.load_raw
 """
+import argparse
+import io
 import json
 import logging
+from datetime import date
 
 import pandas as pd
 from sqlalchemy import text
 
-from src.config import CITIES, RAW_DIR
+from src.config import CITIES, RAW_DIR, ROOT
 from src.load.db import get_engine
 from src.load.run_log import logged_step
 from src.load.upsert import upsert
-from src.transform.parse import build_dim_date, parse_weather
+from src.transform.parse import build_dim_date, parse_air, parse_weather
 
 log = logging.getLogger("load")
 
 CITY_BY_SLUG = {city.slug: city for city in CITIES}
+BUILD_AIR_DAILY_SQL = ROOT / "sql" / "04_build_fact_air_daily.sql"
 
 
 def _split_name(path):
@@ -33,8 +37,8 @@ def _split_name(path):
     return source, slug, period
 
 
-def weather_files(raw_dir=RAW_DIR):
-    """Return weather files, full-year files first, then incremental files by date.
+def raw_files(source, raw_dir=RAW_DIR):
+    """Return the raw files of a source, full-year files first, then incremental files.
 
     Loading in this order lets a later, revised value replace an earlier one.
     """
@@ -42,7 +46,12 @@ def weather_files(raw_dir=RAW_DIR):
         period = _split_name(path)[2]
         return (len(period) != 4, period, path.name)
 
-    return sorted(raw_dir.glob("weather_*.json"), key=order)
+    return sorted(raw_dir.glob(f"{source}_*.json"), key=order)
+
+
+def weather_files(raw_dir=RAW_DIR):
+    """Return the raw weather files in load order."""
+    return raw_files("weather", raw_dir)
 
 
 def city_frame(raw_dir=RAW_DIR):
@@ -121,17 +130,131 @@ def load_weather(engine, weather):
     return inserted, updated, unchanged
 
 
-def load_all(engine, raw_dir=RAW_DIR):
-    """Run the weather load: parse the raw files, then cities, dates and weather facts."""
-    with logged_step(engine, "parse_raw_weather") as step:
-        weather = read_weather(raw_dir)
-        step.rows_extracted = len(weather)
-        step.watermark = str(weather["date_key"].max())
-    return {
-        "dim_city": load_dim_city(engine, raw_dir),
-        "dim_date": load_dim_date(engine, weather["date_key"]),
-        "fact_weather_daily": load_weather(engine, weather),
-    }
+STAGE_AIR_DDL = """
+CREATE TEMP TABLE stg_fact_air_hourly (
+    city_id SMALLINT, ts_utc TIMESTAMPTZ,
+    pm10_ugm3 NUMERIC, pm25_ugm3 NUMERIC, no2_ugm3 NUMERIC, o3_ugm3 NUMERIC,
+    load_seq INTEGER
+) ON COMMIT DROP
+"""
+
+COPY_AIR_SQL = (
+    "COPY stg_fact_air_hourly (city_id, ts_utc, pm10_ugm3, pm25_ugm3, no2_ugm3, "
+    "o3_ugm3, load_seq) FROM STDIN WITH (FORMAT csv, NULL '')"
+)
+
+# Rows of a later file (load_seq) win over rows of an earlier file for the same hour.
+UPSERT_AIR_SQL = """
+WITH changed AS (
+    INSERT INTO fact_air_hourly (city_id, ts_utc, pm10_ugm3, pm25_ugm3, no2_ugm3, o3_ugm3)
+    SELECT DISTINCT ON (city_id, ts_utc)
+           city_id, ts_utc, pm10_ugm3::numeric(7,2), pm25_ugm3::numeric(7,2),
+           no2_ugm3::numeric(7,2), o3_ugm3::numeric(7,2)
+    FROM stg_fact_air_hourly
+    ORDER BY city_id, ts_utc, load_seq DESC
+    ON CONFLICT (city_id, ts_utc) DO UPDATE SET
+        pm10_ugm3 = EXCLUDED.pm10_ugm3, pm25_ugm3 = EXCLUDED.pm25_ugm3,
+        no2_ugm3 = EXCLUDED.no2_ugm3, o3_ugm3 = EXCLUDED.o3_ugm3
+    WHERE (fact_air_hourly.pm10_ugm3, fact_air_hourly.pm25_ugm3,
+           fact_air_hourly.no2_ugm3, fact_air_hourly.o3_ugm3)
+          IS DISTINCT FROM
+          (EXCLUDED.pm10_ugm3, EXCLUDED.pm25_ugm3, EXCLUDED.no2_ugm3, EXCLUDED.o3_ugm3)
+    RETURNING (xmax = 0) AS inserted
+)
+SELECT count(*) FILTER (WHERE inserted), count(*) FILTER (WHERE NOT inserted)
+FROM changed
+"""
+
+
+def copy_air_frame(conn, frame):
+    """Bulk-load one DataFrame into the staging table with PostgreSQL COPY."""
+    buffer = io.StringIO()
+    frame.to_csv(buffer, index=False, header=False, na_rep="")
+    buffer.seek(0)
+    conn.connection.cursor().copy_expert(COPY_AIR_SQL, buffer)
+
+
+def air_date_range(files):
+    """Return (first day, last day) covered by the air files, read from their time lists."""
+    first = last = None
+    for path in files:
+        times = json.loads(path.read_text(encoding="utf-8"))["hourly"]["time"]
+        if times:
+            low, high = date.fromisoformat(times[0][:10]), date.fromisoformat(times[-1][:10])
+            first = low if first is None else min(first, low)
+            last = high if last is None else max(last, high)
+    return first, last
+
+
+def rebuild_air_daily(conn):
+    """Rebuild fact_air_daily from fact_air_hourly with SQL. Returns the new row count."""
+    conn.exec_driver_sql(BUILD_AIR_DAILY_SQL.read_text(encoding="utf-8"))
+    return conn.execute(text("SELECT count(*) FROM fact_air_daily")).scalar_one()
+
+
+def load_air(engine, raw_dir=RAW_DIR):
+    """Load hourly air quality with COPY into staging, upsert it, and rebuild the daily table.
+
+    The upsert and the rebuild of fact_air_daily run in ONE transaction: either both
+    happen or neither does. Returns ((inserted, updated, unchanged), daily_rows).
+    """
+    files = raw_files("air", raw_dir)
+    if not files:
+        raise FileNotFoundError(f"No air quality files found in {raw_dir}")
+    with logged_step(engine, "load_air_hourly_and_build_daily") as step:
+        with engine.begin() as conn:
+            ids = city_ids(conn)
+            conn.exec_driver_sql(STAGE_AIR_DDL)
+            staged = 0
+            for sequence, path in enumerate(files):
+                _, slug, _ = _split_name(path)
+                frame = parse_air(json.loads(path.read_text(encoding="utf-8")))
+                frame.insert(0, "city_id", ids[CITY_BY_SLUG[slug].name])
+                frame["load_seq"] = sequence
+                copy_air_frame(conn, frame)
+                staged += len(frame)
+            step.rows_extracted = staged
+            distinct = conn.execute(text(
+                "SELECT count(*) FROM (SELECT DISTINCT city_id, ts_utc "
+                "FROM stg_fact_air_hourly) d")).scalar_one()
+            inserted, updated = conn.execute(text(UPSERT_AIR_SQL)).one()
+            daily_rows = rebuild_air_daily(conn)
+            step.watermark = conn.execute(text(
+                "SELECT to_char(max(ts_utc) AT TIME ZONE 'UTC', "
+                "'YYYY-MM-DD\"T\"HH24:MI\"Z\"') FROM fact_air_hourly")).scalar_one()
+        step.rows_loaded = inserted + updated
+    return (inserted, updated, distinct - inserted - updated), daily_rows
+
+
+def load_all(engine, raw_dir=RAW_DIR, sources=("weather", "air")):
+    """Load the chosen sources: parse, then cities, dates and facts.
+
+    Returns ({table: (inserted, updated, unchanged)}, rows of the rebuilt fact_air_daily).
+    """
+    weather = None
+    first_days, last_days = [], []
+    if "weather" in sources:
+        with logged_step(engine, "parse_raw_weather") as step:
+            weather = read_weather(raw_dir)
+            step.rows_extracted = len(weather)
+            step.watermark = str(weather["date_key"].max())
+        first_days.append(weather["date_key"].min())
+        last_days.append(weather["date_key"].max())
+    if "air" in sources:
+        first, last = air_date_range(raw_files("air", raw_dir))
+        if first is None:
+            raise FileNotFoundError(f"No air quality files found in {raw_dir}")
+        first_days.append(first)
+        last_days.append(last)
+
+    results = {"dim_city": load_dim_city(engine, raw_dir),
+               "dim_date": load_dim_date(engine, [min(first_days), max(last_days)])}
+    daily_rows = None
+    if weather is not None:
+        results["fact_weather_daily"] = load_weather(engine, weather)
+    if "air" in sources:
+        results["fact_air_hourly"], daily_rows = load_air(engine, raw_dir)
+    return results, daily_rows
 
 
 def table_counts(engine):
@@ -146,11 +269,17 @@ def table_counts(engine):
 def main():
     """Command line entry point."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    parser = argparse.ArgumentParser(description="Load raw files into PostgreSQL.")
+    parser.add_argument("--source", choices=["weather", "air", "both"], default="both")
+    args = parser.parse_args()
+    sources = ("weather", "air") if args.source == "both" else (args.source,)
     engine = get_engine()
-    results = load_all(engine)
+    results, daily_rows = load_all(engine, sources=sources)
     print(f"\n{'table':<22}{'inserted':>10}{'updated':>10}{'unchanged':>11}")
     for table, (inserted, updated, unchanged) in results.items():
         print(f"{table:<22}{inserted:>10}{updated:>10}{unchanged:>11}")
+    if daily_rows is not None:
+        print(f"\nfact_air_daily rebuilt from fact_air_hourly: {daily_rows} rows")
     print("\nRows in the database:")
     for table, count in table_counts(engine).items():
         print(f"  {table:<22}{count:>10}")
