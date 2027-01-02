@@ -155,7 +155,7 @@ The footer of every page reads "Source: Open-Meteo.com". Screenshots are in docs
 ## Findings in short
 
 - The highest daily maximum in the data is 39.4 degrees Celsius (Mainz on 30 June 2019 and Hamburg on 20 July 2022).
-- 200 heatwaves (3 or more days at 30 degrees or above) occurred across the 16 cities. 2018 had the most hot days, followed by 2019 and 2022.
+- 200 heatwaves (3 or more days at 30 degrees or above) occurred across the 16 cities. In June to August, 2018 had the most hot days across all cities (250), followed by 2019 (248) and 2022 (221).
 - Berlin has the highest average PM2.5 (11.9 micrograms per cubic metre) and Kiel the lowest (9.0).
 - Wind and particulate matter are negatively correlated, and rain days are cleaner than dry days.
 - Every city shows a warming slope in the annual means, but with only 11 years and low R squared values this describes the period and is not evidence of a long-term trend.
