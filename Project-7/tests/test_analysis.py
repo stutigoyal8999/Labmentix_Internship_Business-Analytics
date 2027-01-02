@@ -94,3 +94,76 @@ def test_task6_average_daily_range(db):
     (row,) = _run(engine, 6)
     # (20 + 17.9 + 25.5 + 24.99) / 4 = 88.39 / 4 = 22.0975 -> 22.10
     assert float(row.avg_daily_range_c) == 22.10 and row.rank == 1
+
+
+def _second_city(engine, name="Otherburg"):
+    with engine.begin() as conn:
+        return conn.execute(text(
+            "INSERT INTO dim_city (city_name, state_name, latitude, longitude, elevation_m) "
+            "VALUES (:n, 'Otherland', 51.0, 11.0, 50) RETURNING city_id"), {"n": name}).scalar_one()
+
+
+def _hot(day, temp):
+    return (f"2024-07-{day:02d}", temp, 10.0, 20.0, 0.0)
+
+
+def test_task7_heatwaves_need_3_consecutive_days_and_a_gap_ends_a_run(db):
+    engine, city_id = db
+    rows = [_hot(1, 30.0), _hot(2, 31.0), _hot(3, 33.0),          # run of 3, 30.0 counts
+            _hot(4, 29.9),                                        # breaks the run
+            _hot(5, 30.0), _hot(6, 30.0),                         # run of 2: too short
+            _hot(7, None),                                        # missing day
+            _hot(8, 30.0), _hot(9, 35.0), _hot(10, 31.0), _hot(11, 30.0),   # run of 4
+            _hot(12, 29.0),                                       # breaks the run
+            _hot(13, 30.0), _hot(14, None), _hot(15, 30.0), _hot(16, 30.0)]  # NULL splits 1 + 2
+    _load(engine, city_id, rows)
+    result = [(r.start_date, r.end_date, r.length_days, float(r.peak_temp_c))
+              for r in _run(engine, 7)]
+    assert result == [(dt.date(2024, 7, 1), dt.date(2024, 7, 3), 3, 33.0),
+                      (dt.date(2024, 7, 8), dt.date(2024, 7, 11), 4, 35.0)]
+
+
+def test_task8_longest_heatwave_per_year_keeps_ties_and_counts_cities(db):
+    engine, city_a = db
+    city_b = _second_city(engine)
+    def wave(start, length):
+        return [(f"{start[:8]}{int(start[8:]) + i:02d}", 31.0, 10.0, 20.0, 0.0)
+                for i in range(length)]
+    _load(engine, city_a, wave("2015-07-01", 3) + wave("2016-07-01", 4),
+          first="2015-01-01", last="2016-12-31")
+    _load(engine, city_b, wave("2015-07-01", 5) + wave("2016-07-01", 4),
+          first="2015-01-01", last="2016-12-31")
+    result = [(r.year, r.city_name, r.length_days, r.years_as_longest) for r in _run(engine, 8)]
+    # 2015: Otherburg 5 days beats Testburg 3. 2016: both have 4 days, so both are listed.
+    assert result == [(2015, "Otherburg", 5, 2), (2016, "Otherburg", 4, 2),
+                      (2016, "Testburg", 4, 1)]
+
+
+def test_task9_trend_is_the_slope_of_the_annual_means_per_decade(db):
+    engine, city_id = db
+    flat = _second_city(engine)
+    years = ("2015-06-01", "2016-06-01", "2017-06-01")
+    _load(engine, city_id, [(d, 20.0, 10.0, m, 0.0) for d, m in zip(years, (10.0, 11.0, 12.0))],
+          first="2015-01-01", last="2017-12-31")
+    _load(engine, flat, [(d, 20.0, 10.0, 9.0, 0.0) for d in years],
+          first="2015-01-01", last="2017-12-31")
+    first, second = _run(engine, 9)
+    # Annual means 10, 11, 12 rise by 1.0 per year, which is 10.00 per decade, a perfect line
+    assert (first.rank, first.city_name, float(first.trend_c_per_decade),
+            float(first.r_squared)) == (1, "Testburg", 10.00, 1.0)
+    assert (second.city_name, float(second.trend_c_per_decade)) == ("Otherburg", 0.0)
+
+
+def test_task10_counts_days_strictly_above_15_and_ignores_missing_means(db):
+    engine, city_id = db
+    values = [("2024-07-01", 15.0), ("2024-07-02", 15.01), ("2024-07-03", 20.0),
+              ("2024-07-04", None), ("2025-07-01", 20.0)]
+    with engine.begin() as conn:
+        upsert(conn, build_dim_date("2024-01-01", "2025-12-31"), "dim_date", ["date_key"])
+        for day, pm25 in values:
+            conn.execute(text(
+                "INSERT INTO fact_air_daily (city_id, date_key, pm25_mean, hours_present) "
+                "VALUES (:c, :d, :p, 24)"), {"c": city_id, "d": day, "p": pm25})
+    result = [(r.year, r.days_above_15, r.days_with_data) for r in _run(engine, 10)]
+    # 2024: 15.01 and 20.0 are above 15 (15.0 is not); the NULL day has no mean
+    assert result == [(2024, 2, 3), (2025, 1, 1)]
