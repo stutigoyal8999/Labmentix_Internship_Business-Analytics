@@ -185,4 +185,4 @@ Project-7/
 
 ## Author
 
-Stuti Goyal, MBA (Business Analytics), IILM University.
+Stuti Goyal
