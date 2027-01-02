@@ -24,15 +24,15 @@ def render():
     if not hottest.empty:
         row = hottest.iloc[0]
         one.metric("Hottest day", f"{row.temp_max_c:.1f} °C",
-                   f"{row.city_name}, {row.date_key:%d %b %Y}", delta_color="off")
+                   f"{row.city_name}, {row.date_key:%d %b %Y}", delta_color="off", delta_arrow="off")
     two.metric("Heatwaves", f"{len(waves)}", "3+ days with a maximum of 30 °C or more",
-               delta_color="off")
+               delta_color="off", delta_arrow="off")
     if not ranking.empty:
         cleanest, dirtiest = ranking.iloc[0], ranking.iloc[-1]
         three.metric(f"Cleanest city ({f.pollutant})", cleanest.city_name,
-                     f"{cleanest.avg_value:.1f} {f.unit}", delta_color="off")
+                     f"{cleanest.avg_value:.1f} {f.unit}", delta_color="off", delta_arrow="off")
         four.metric(f"Most polluted city ({f.pollutant})", dirtiest.city_name,
-                    f"{dirtiest.avg_value:.1f} {f.unit}", delta_color="off")
+                    f"{dirtiest.avg_value:.1f} {f.unit}", delta_color="off", delta_arrow="off")
 
     left, right = st.columns(2)
     hot = run_query(queries.HOT_DAYS_PER_YEAR, params)

@@ -12,7 +12,8 @@ POLLUTANTS = {
 }
 
 FOOTER = ("Source: Open-Meteo.com. Weather and air quality data are licensed CC BY 4.0. "
-          "Air quality values are modelled, not station measurements.")
+          "Air quality: CAMS European air quality reanalysis (Copernicus Atmosphere Monitoring "
+          "Service) via Open-Meteo. Values are modelled, not station measurements.")
 
 
 class Filters(NamedTuple):

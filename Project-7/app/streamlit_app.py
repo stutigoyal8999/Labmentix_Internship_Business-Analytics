@@ -13,7 +13,8 @@ import streamlit as st                      # noqa: E402
 from app import queries                     # noqa: E402
 from app.common import FOOTER, POLLUTANTS   # noqa: E402
 from app.db import run_query                # noqa: E402
-from app.views import overview              # noqa: E402
+from app.views import (air, comparison, health, heatwave_calendar,   # noqa: E402
+                       overview, relationship, stripes)
 
 st.set_page_config(page_title="Climate and Air Quality Germany", layout="wide")
 
@@ -37,8 +38,15 @@ else:
     st.sidebar.write(f"Year: {first_year}")
 st.sidebar.selectbox("Pollutant", list(POLLUTANTS), index=1, key="pollutant")
 
-page = st.navigation([st.Page(overview.render, title="Overview", url_path="overview",
-                              default=True)])
+page = st.navigation([
+    st.Page(overview.render, title="Overview", url_path="overview", default=True),
+    st.Page(heatwave_calendar.render, title="Heatwave Calendar", url_path="heatwave-calendar"),
+    st.Page(stripes.render, title="Warming stripes", url_path="stripes"),
+    st.Page(comparison.render, title="City comparison", url_path="comparison"),
+    st.Page(air.render, title="Air quality", url_path="air"),
+    st.Page(relationship.render, title="Weather vs pollution", url_path="weather-vs-pollution"),
+    st.Page(health.render, title="Data health", url_path="data-health"),
+])
 page.run()
 
 st.divider()
