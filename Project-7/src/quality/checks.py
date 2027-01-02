@@ -3,6 +3,7 @@
 Usage:
     python -m src.quality.checks
 """
+import argparse
 import logging
 import sys
 
@@ -35,13 +36,20 @@ def run_rules(engine, run_id, rules=RULES):
     return results
 
 
-def run_quality_checks(engine, rules=RULES):
-    """Logged step 'data_quality_checks'. Raises DataQualityError if an ERROR rule fails.
+def run_quality_checks(engine, stage=None, rules=RULES):
+    """Logged step 'data_quality_checks' (plus '_<stage>' when a stage is chosen).
+
+    stage 'staging' runs the rules on the loaded facts, stage 'mart' the rules on the
+    derived fact_air_daily, None runs all of them. Raises DataQualityError if an
+    ERROR rule fails.
 
     The results are saved first, so they stay in dq_results even when the gate stops
     the pipeline. The step is then logged as FAILED with the names of the failed rules.
     """
-    with logged_step(engine, "data_quality_checks") as step:
+    if stage is not None:
+        rules = [rule for rule in rules if rule.stage == stage]
+    step_name = "data_quality_checks" + (f"_{stage}" if stage else "")
+    with logged_step(engine, step_name) as step:
         results = run_rules(engine, step.run_id, rules)
         step.rows_extracted = len(results)
         step.rows_loaded = sum(1 for _, failed in results if failed == 0)
@@ -64,9 +72,12 @@ def print_results(results):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    parser = argparse.ArgumentParser(description="Run the data quality rules.")
+    parser.add_argument("--stage", choices=["staging", "mart"], help="Only this stage")
+    args = parser.parse_args()
     engine = get_engine()
     try:
-        results = run_quality_checks(engine)
+        results = run_quality_checks(engine, args.stage)
     except DataQualityError as error:
         print(f"\nQUALITY GATE STOPPED THE PIPELINE: {error}")
         with engine.connect() as conn:

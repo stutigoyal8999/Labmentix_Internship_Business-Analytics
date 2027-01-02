@@ -13,6 +13,7 @@ class Rule(NamedTuple):
     severity: str
     sql: str
     description: str
+    stage: str = "staging"   # 'staging' runs before fact_air_daily is built, 'mart' after
 
 
 # Expected days come from dim_date, so the rules follow the period that was loaded.
@@ -89,3 +90,7 @@ RULES = [
          "SELECT count(*) FROM fact_air_daily WHERE hours_present < 18",
          "Every day has at least 18 of 24 hours with a pollutant value."),
 ]
+
+# Rules on the derived table can only run after it has been built.
+RULES = [rule._replace(stage="mart") if rule.table == "fact_air_daily" else rule
+         for rule in RULES]

@@ -192,16 +192,33 @@ def rebuild_air_daily(conn):
     return conn.execute(text("SELECT count(*) FROM fact_air_daily")).scalar_one()
 
 
-def load_air(engine, raw_dir=RAW_DIR):
-    """Load hourly air quality with COPY into staging, upsert it, and rebuild the daily table.
+def build_fact_air_daily(engine):
+    """Rebuild fact_air_daily from fact_air_hourly in ONE transaction, as a logged step.
 
-    The upsert and the rebuild of fact_air_daily run in ONE transaction: either both
-    happen or neither does. Returns ((inserted, updated, unchanged), daily_rows).
+    Used by the pipeline after the quality gate. Returns the new row count.
+    """
+    with logged_step(engine, "build_fact_air_daily") as step:
+        with engine.begin() as conn:
+            rows = rebuild_air_daily(conn)
+            step.watermark = str(conn.execute(
+                text("SELECT max(date_key) FROM fact_air_daily")).scalar_one())
+        step.rows_loaded = rows
+    return rows
+
+
+def load_air(engine, raw_dir=RAW_DIR, build_daily=True):
+    """Load hourly air quality with COPY into staging and upsert it.
+
+    With build_daily=True (the default) the upsert and the rebuild of fact_air_daily run
+    in ONE transaction: either both happen or neither does. The pipeline passes
+    build_daily=False and builds the daily table itself after the quality gate.
+    Returns ((inserted, updated, unchanged), daily_rows or None).
     """
     files = raw_files("air", raw_dir)
     if not files:
         raise FileNotFoundError(f"No air quality files found in {raw_dir}")
-    with logged_step(engine, "load_air_hourly_and_build_daily") as step:
+    with logged_step(engine, "load_air_hourly_and_build_daily" if build_daily
+                     else "load_air_hourly") as step:
         with engine.begin() as conn:
             ids = city_ids(conn)
             conn.exec_driver_sql(STAGE_AIR_DDL)
@@ -218,7 +235,7 @@ def load_air(engine, raw_dir=RAW_DIR):
                 "SELECT count(*) FROM (SELECT DISTINCT city_id, ts_utc "
                 "FROM stg_fact_air_hourly) d")).scalar_one()
             inserted, updated = conn.execute(text(UPSERT_AIR_SQL)).one()
-            daily_rows = rebuild_air_daily(conn)
+            daily_rows = rebuild_air_daily(conn) if build_daily else None
             step.watermark = conn.execute(text(
                 "SELECT to_char(max(ts_utc) AT TIME ZONE 'UTC', "
                 "'YYYY-MM-DD\"T\"HH24:MI\"Z\"') FROM fact_air_hourly")).scalar_one()
@@ -226,7 +243,7 @@ def load_air(engine, raw_dir=RAW_DIR):
     return (inserted, updated, distinct - inserted - updated), daily_rows
 
 
-def load_all(engine, raw_dir=RAW_DIR, sources=("weather", "air")):
+def load_all(engine, raw_dir=RAW_DIR, sources=("weather", "air"), build_daily=True):
     """Load the chosen sources: parse, then cities, dates and facts.
 
     Returns ({table: (inserted, updated, unchanged)}, rows of the rebuilt fact_air_daily).
@@ -253,7 +270,8 @@ def load_all(engine, raw_dir=RAW_DIR, sources=("weather", "air")):
     if weather is not None:
         results["fact_weather_daily"] = load_weather(engine, weather)
     if "air" in sources:
-        results["fact_air_hourly"], daily_rows = load_air(engine, raw_dir)
+        results["fact_air_hourly"], daily_rows = load_air(
+            engine, raw_dir, build_daily)
     return results, daily_rows
 
 
