@@ -2,6 +2,7 @@
 
 **Project 6, Labmentix Business Analytics internship**
 **Author:** Stuti Goyal, MBA (Business Analytics), IILM University
+**Live app:** [https://bundesliga-match-intelligence-stutigoyal.streamlit.app/](https://bundesliga-match-intelligence-stutigoyal.streamlit.app/)  
 **Repository:** https://github.com/stutigoyal8999/Labmentix_Internship_Business-Analytics (folder `Project-6`)
 
 ## Contents
@@ -38,7 +39,7 @@ I built a complete data project around 16 seasons (2010/11 to 2025/26) of the 1.
 | Test result, 2019 to 2025 (4,284 matches) | Brier score 0.6138 for Elo, 0.6150 for plain Elo, 0.6506 for the naive baseline |
 | Simulation | 10,000 seasons, 20,160 result rows |
 | SQL queries | Q1 to Q18 as in the brief, plus bonus queries Q19a to Q19e |
-| Tests | 54 pytest tests, all passing |
+| Tests | 57 pytest tests, all passing |
 
 The three findings I find most interesting:
 
@@ -320,7 +321,7 @@ A different kind of problem was the slow Q7a (section 13). There, the fix was to
 ![etl_run_log, part 1](screenshots/etl_run_log_1.png)
 ![etl_run_log, part 2](screenshots/etl_run_log_2.png)
 
-**Tests: 54 pytest tests, all passing** (`python -m pytest`).
+**Tests: 57 pytest tests, all passing** (`python -m pytest`).
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -329,12 +330,13 @@ A different kind of problem was the slow Q7a (section 13). There, the fix was to
 | `tests/test_elo.py` | 10 | Rating update, probabilities, no leakage (rewriting later results changes nothing earlier), fitting |
 | `tests/test_simulate.py` | 12 | Goal model, expected goals, table tie-breaks, simulation output, reproducibility |
 | `tests/test_pipeline.py` | 16 | Retry logic, exit codes, closed gate, incremental watermark, skip logic |
+| `tests/test_validation_explanation.py` | 3 | A difference caused by an empty official table explains itself, a real difference does not, an existing explanation is kept |
 
 ![pytest](screenshots/pytest_passed.png)
 
 ## 12. Streamlit app
 
-Start with `python -m streamlit run app/main.py`. The app contains no business logic: every number comes from a SQL query on the PostgreSQL tables, cached with `@st.cache_data` (10 minutes), and the database connection is a cached resource. The sidebar shows the last successful pipeline run.
+The app is live at [https://bundesliga-match-intelligence-stutigoyal.streamlit.app/](https://bundesliga-match-intelligence-stutigoyal.streamlit.app/). To run it locally, start `python -m streamlit run app/main.py`. The app contains no business logic: every number comes from a SQL query on the PostgreSQL tables, cached with `@st.cache_data` (10 minutes), and the database connection is a cached resource. The sidebar shows the last successful pipeline run.
 
 | Page | Content | Screenshot |
 |---|---|---|
@@ -347,6 +349,10 @@ Start with `python -m streamlit run app/main.py`. The app contains no business l
 | Data Health | Last run, every quality rule and its result | ![](screenshots/app_7_data_health.png) |
 
 Example from my screenshots: for Bayern against Dortmund at the end of 2025/26 (ratings 1970 and 1825), the Elo model gives 64.0% / 22.1% / 14.0% for home win, draw and away win. The Poisson model gives 62.8% / 20.6% / 16.6%, with 2-0 as the most likely score (10.6%) and expected goals of 2.04 against 0.94.
+
+**Deployment.** The live app runs on Streamlit Community Cloud from the folder `Project-6/app` of the GitHub repository. Because the cloud cannot reach the PostgreSQL on my laptop, the data lives in a free hosted PostgreSQL database (Neon). I filled it by running the same command as before, `python -m src.pipeline --mode full --skip-extract`, with `DATABASE_URL` pointing to the hosted database. The result was identical to my local run (8 of 15 core rules passed with the gate open, test Brier 0.6138, 20,160 simulation rows). The address of the database is stored in the secrets of Streamlit Cloud, not in the code.
+
+![Pipeline run on the hosted database](screenshots/pipeline_hosted_run.png)
 
 ## 13. Challenges and solutions
 
@@ -438,6 +444,18 @@ These are the real problems I met, in the order I met them. For each one I descr
 **Problem.** Several results looked more exciting than they are: a 5.8-point drop in home wins without fans, Köln's inflated attendance, the late-goal share, the missing-goal timing.
 **Solution.** For each result I wrote down the uncertainty next to the number: ±5 points for 388 matches, ±5.5 points for 306 matches, the share of goals without a minute (11.8%) as a caveat for every timing result, and "a hint, not proof" when the evidence is that thin. The documentation says what the data can and cannot show.
 
+### 13.16 The pipeline worked on my laptop but closed the gate on a fresh database
+
+**Problem.** When I filled the hosted database for the live app, the pipeline stopped at the quality gate: `validation_exceptions_documented` failed for 18 of 576 team-seasons, the model tables were not touched, and the run ended with exit code 2.
+**Cause.** On my laptop, the explanation for the 18 differences of the 2. Bundesliga 2010/11 had been written once by hand with an `UPDATE` in a notebook cell. The pipeline never wrote it, so on an empty database the rule failed. My earlier tests did not catch this, because their test data had no empty official table.
+**Solution.** The load step now explains by itself every difference that comes from an empty official table (all official points of that league-season are 0). Every other difference stays unexplained on purpose, so the gate still closes on a real problem, and an explanation that already exists is never overwritten. Three new tests cover these cases. I then ran the full pipeline on a fresh database, and it passed.
+**Lesson.** A project is only reproducible if it runs from an empty database. I now test every step that way, and this is the reason the gate is a good design: it stopped bad data from reaching the models.
+
+### 13.17 Deploying the app: two problems
+
+**Problem 1.** The first deployment failed with `ModuleNotFoundError: No module named 'sqlalchemy'`. Streamlit Cloud reads the `requirements.txt` that sits next to the main file or in the repository root, and mine was one folder higher in `Project-6`. I first created the file in `app` with a wrong name (`requirement.txt`), so it was still ignored. **Fix:** a correctly named `Project-6/app/requirements.txt` that lists only what the app needs.
+**Problem 2.** The app reads PostgreSQL, but the cloud machine cannot reach `localhost` on my laptop. **Fix:** a hosted PostgreSQL database (Neon), filled by the pipeline, and its address in the Streamlit Cloud secrets as `DATABASE_URL`. The code did not change, because the app already read the database address from an environment variable.
+
 ## 14. Limitations and future work
 
 **Limitations**
@@ -469,6 +487,8 @@ python -m src.pipeline --mode full
 python -m pytest
 python -m streamlit run app/main.py
 ```
+
+Live app: [https://bundesliga-match-intelligence-stutigoyal.streamlit.app/](https://bundesliga-match-intelligence-stutigoyal.streamlit.app/)
 
 The SQL files are `sql/schema.sql` (tables and views), `sql/indexes.sql` (indexes) and `sql/analysis_queries.sql` (all analysis queries). The notebook `notebooks/api_exploration.ipynb` shows the exploration, the analysis queries with their insights, the data-quality evidence and the EXPLAIN ANALYZE test.
 
