@@ -231,3 +231,52 @@ def test_task13_ozone_on_hot_days_against_cool_days(db):
     assert (row.hot_days_used, float(row.avg_o3_hot_days)) == (2, 130.00)    # (120 + 140) / 2
     assert (row.cool_days_used, float(row.avg_o3_cool_days)) == (2, 70.00)   # (80 + 60) / 2
     assert float(row.hot_minus_cool) == 60.00
+
+
+def test_task14_combined_burden_from_z_scores(db):
+    engine, city_a = db
+    city_b, city_c = _second_city(engine), _add_city_named(engine, "Cville")
+    days = pd.date_range("2024-07-01", periods=3).strftime("%Y-%m-%d")
+    # hot days (max >= 30): A 1, B 2, C 3.  PM2.5 means: A 10, B 20, C 30.
+    plan = {city_a: ([30.0, 20.0, 20.0], 10.0), city_b: ([30.0, 31.0, 20.0], 20.0),
+            city_c: ([30.0, 31.0, 32.0], 30.0)}
+    for city, (tmax, pm25) in plan.items():
+        _load(engine, city, [(d, t, 10.0, 15.0, 0.0) for d, t in zip(days, tmax)])
+        with engine.begin() as conn:
+            for d in days:
+                conn.execute(text(
+                    "INSERT INTO fact_air_daily (city_id, date_key, pm25_mean, hours_present) "
+                    "VALUES (:c, :d, :p, 24)"), {"c": city, "d": d, "p": pm25})
+    rows = _run(engine, 14)
+    # Hot days 1, 2, 3: mean 2, population std sqrt(2/3) = 0.8165, z = -1.225, 0, +1.225
+    # PM2.5 10, 20, 30: mean 20, std 8.165, z = -1.225, 0, +1.225
+    # Combined (average of the two z-scores): C +1.225, B 0.000, A -1.225
+    assert [(r.rank, r.city_name, float(r.z_hot_days), float(r.z_pm25), float(r.combined_burden))
+            for r in rows] == [(1, "Cville", 1.225, 1.225, 1.225),
+                               (2, "Otherburg", 0.0, 0.0, 0.0),
+                               (3, "Testburg", -1.225, -1.225, -1.225)]
+
+
+def _add_city_named(engine, name):
+    with engine.begin() as conn:
+        return conn.execute(text(
+            "INSERT INTO dim_city (city_name, state_name, latitude, longitude, elevation_m) "
+            "VALUES (:n, 'X', 50.0, 10.0, 100) RETURNING city_id"), {"n": name}).scalar_one()
+
+
+def test_task15_completeness_counts_hours_with_a_value_and_keeps_empty_cities(db):
+    from tests.test_database import _hourly
+    engine, city_id = db
+    empty_city = _second_city(engine)
+    with engine.begin() as conn:
+        upsert(conn, build_dim_date("2024-07-01", "2024-07-31"), "dim_date", ["date_key"])
+    frame = _hourly(city_id, days=2)                       # 48 hours, all with values
+    day2_first_12 = (frame.ts_utc.dt.day == 2) & (frame.ts_utc.dt.hour < 12)
+    frame.loc[day2_first_12, ["pm10_ugm3", "pm25_ugm3", "no2_ugm3", "o3_ugm3"]] = None
+    with engine.begin() as conn:
+        upsert(conn, frame, "fact_air_hourly", ["city_id", "ts_utc"])
+    rows = {r.city_name: r for r in _run(engine, 15)}
+    # July has 31 days = 744 expected hours. Present: 24 + 12 = 36. 36 / 744 = 4.8387 -> 4.84
+    assert (rows["Testburg"].hours_present, rows["Testburg"].expected_hours,
+            float(rows["Testburg"].pct_present)) == (36, 744, 4.84)
+    assert (rows["Otherburg"].hours_present, float(rows["Otherburg"].pct_present)) == (0, 0.0)

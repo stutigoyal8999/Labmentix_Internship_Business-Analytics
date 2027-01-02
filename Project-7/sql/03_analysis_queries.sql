@@ -287,3 +287,70 @@ JOIN fact_air_daily a USING (city_id, date_key)
 JOIN dim_city c USING (city_id)
 GROUP BY c.city_name
 ORDER BY hot_minus_cool DESC NULLS LAST, c.city_name;
+
+-- TASK 14: Rank the cities by combined burden: z-scores of hot days and PM2.5, averaged
+-- Per city: hot_days = days with a maximum of at least 30 degrees C over the whole period,
+-- avg_pm25 = mean of the daily PM2.5 means. Each measure is turned into a z-score across the
+-- 16 cities, (value - mean of all cities) / standard deviation of all cities (population form),
+-- so both are on the same scale. combined_burden is the average of the two z-scores: above 0
+-- means a heavier burden than the average city. Rank 1 = heaviest burden.
+WITH per_city AS (
+    SELECT
+        c.city_name,
+        COUNT(*) FILTER (WHERE w.temp_max_c >= 30) AS hot_days,
+        AVG(a.pm25_mean)                           AS avg_pm25
+    FROM fact_weather_daily w
+    JOIN dim_city c USING (city_id)
+    LEFT JOIN fact_air_daily a USING (city_id, date_key)
+    GROUP BY c.city_name
+),
+scored AS (
+    SELECT
+        city_name,
+        hot_days,
+        avg_pm25,
+        (hot_days - AVG(hot_days) OVER ()) / NULLIF(STDDEV_POP(hot_days) OVER (), 0) AS z_hot_days,
+        (avg_pm25 - AVG(avg_pm25) OVER ()) / NULLIF(STDDEV_POP(avg_pm25) OVER (), 0) AS z_pm25
+    FROM per_city
+)
+SELECT
+    RANK() OVER (ORDER BY (z_hot_days + z_pm25) / 2 DESC) AS rank,
+    city_name,
+    hot_days,
+    ROUND(avg_pm25, 2)                    AS avg_pm25,
+    ROUND(z_hot_days, 3)                  AS z_hot_days,
+    ROUND(z_pm25, 3)                      AS z_pm25,
+    ROUND((z_hot_days + z_pm25) / 2, 3)   AS combined_burden
+FROM scored
+ORDER BY rank, city_name;
+
+-- TASK 15: Air quality data completeness: percentage of hours present per city and month
+-- expected_hours is the number of days of the month in dim_date times 24. An hour is present
+-- when it has a value for at least one pollutant. A city-month with no rows at all shows
+-- 0 present hours and 0.00 percent.
+WITH months AS (
+    SELECT year, month, COUNT(*) * 24 AS expected_hours
+    FROM dim_date
+    GROUP BY year, month
+),
+present AS (
+    SELECT
+        city_id,
+        EXTRACT(YEAR FROM ts_utc AT TIME ZONE 'UTC')::int  AS year,
+        EXTRACT(MONTH FROM ts_utc AT TIME ZONE 'UTC')::int AS month,
+        COUNT(*) FILTER (WHERE pm10_ugm3 IS NOT NULL OR pm25_ugm3 IS NOT NULL
+                            OR no2_ugm3 IS NOT NULL OR o3_ugm3 IS NOT NULL) AS hours_present
+    FROM fact_air_hourly
+    GROUP BY city_id, 2, 3
+)
+SELECT
+    c.city_name,
+    m.year,
+    m.month,
+    COALESCE(p.hours_present, 0)  AS hours_present,
+    m.expected_hours,
+    ROUND(100.0 * COALESCE(p.hours_present, 0) / m.expected_hours, 2) AS pct_present
+FROM months m
+CROSS JOIN dim_city c
+LEFT JOIN present p ON p.city_id = c.city_id AND p.year = m.year AND p.month = m.month
+ORDER BY c.city_name, m.year, m.month;
