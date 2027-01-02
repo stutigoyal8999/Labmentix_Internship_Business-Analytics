@@ -1,0 +1,10 @@
+Bitmap Heap Scan on mv_o3_max8h  (cost=13.22..468.92 rows=377 width=18) (actual time=0.077..0.218 rows=366.00 loops=1)
+  Recheck Cond: (((city_name)::text = 'Berlin'::text) AND (date_key >= '2024-01-01'::date) AND (date_key < '2025-01-01'::date))
+  Heap Blocks: exact=141
+  Buffers: shared hit=145
+  ->  Bitmap Index Scan on idx_mv_o3_max8h_city_date  (cost=0.00..13.13 rows=377 width=0) (actual time=0.051..0.051 rows=366.00 loops=1)
+        Index Cond: (((city_name)::text = 'Berlin'::text) AND (date_key >= '2024-01-01'::date) AND (date_key < '2025-01-01'::date))
+        Index Searches: 1
+        Buffers: shared hit=4
+Planning Time: 0.075 ms
+Execution Time: 0.244 ms

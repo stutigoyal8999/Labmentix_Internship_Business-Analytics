@@ -1,0 +1,26 @@
+GroupAggregate  (cost=563542.38..605972.46 rows=1542912 width=174) (actual time=6312.076..7365.193 rows=64288.00 loops=1)
+  Group Key: c.city_name, (((fact_air_hourly.ts_utc AT TIME ZONE 'UTC'::text))::date)
+  Buffers: shared hit=2778 read=18196, temp read=11612 written=11636
+  ->  Sort  (cost=563542.38..567399.66 rows=1542912 width=174) (actual time=6312.029..6714.512 rows=1542912.00 loops=1)
+        Sort Key: c.city_name, (((fact_air_hourly.ts_utc AT TIME ZONE 'UTC'::text))::date)
+        Sort Method: external merge  Disk: 46480kB
+        Buffers: shared hit=2778 read=18196, temp read=11612 written=11636
+        ->  Hash Join  (cost=15.67..141269.44 rows=1542912 width=174) (actual time=1.223..4858.435 rows=1542912.00 loops=1)
+              Hash Cond: (fact_air_hourly.city_id = c.city_id)
+              Buffers: shared hit=2772 read=18196
+              ->  WindowAgg  (cost=0.50..113985.81 rows=1542912 width=42) (actual time=1.099..4031.713 rows=1542912.00 loops=1)
+                    Window: w AS (PARTITION BY fact_air_hourly.city_id ORDER BY fact_air_hourly.ts_utc ROWS BETWEEN '7'::bigint PRECEDING AND CURRENT ROW)
+                    Storage: Memory  Maximum Storage: 17kB
+                    Buffers: shared hit=2771 read=18196
+                    ->  Index Scan using fact_air_hourly_pkey on fact_air_hourly  (cost=0.43..79270.29 rows=1542912 width=14) (actual time=1.050..1318.123 rows=1542912.00 loops=1)
+                          Index Searches: 1
+                          Buffers: shared hit=2771 read=18196
+              ->  Hash  (cost=12.30..12.30 rows=230 width=140) (actual time=0.038..0.039 rows=16.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on dim_city c  (cost=0.00..12.30 rows=230 width=140) (actual time=0.026..0.028 rows=16.00 loops=1)
+                          Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=159 dirtied=2
+Planning Time: 6.089 ms
+Execution Time: 7393.100 ms

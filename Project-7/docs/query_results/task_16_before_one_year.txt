@@ -1,0 +1,30 @@
+GroupAggregate  (cost=152627.45..152628.30 rows=34 width=174) (actual time=444.154..445.550 rows=366.00 loops=1)
+  Group Key: (((r.ts_utc AT TIME ZONE 'UTC'::text))::date)
+  Buffers: shared hit=288 read=2123
+  ->  Sort  (cost=152627.45..152627.53 rows=34 width=174) (actual time=444.141..444.414 rows=8784.00 loops=1)
+        Sort Key: (((r.ts_utc AT TIME ZONE 'UTC'::text))::date)
+        Sort Method: quicksort  Memory: 719kB
+        Buffers: shared hit=288 read=2123
+        ->  Merge Join  (cost=0.64..152626.58 rows=34 width=174) (actual time=166.803..440.178 rows=8784.00 loops=1)
+              Merge Cond: (r.city_id = c.city_id)
+              Buffers: shared hit=288 read=2123
+              ->  Subquery Scan on r  (cost=0.50..152558.61 rows=7715 width=42) (actual time=164.688..432.526 rows=8785.00 loops=1)
+                    Filter: ((((r.ts_utc AT TIME ZONE 'UTC'::text))::date >= '2024-01-01'::date) AND (((r.ts_utc AT TIME ZONE 'UTC'::text))::date < '2025-01-01'::date))
+                    Rows Removed by Filter: 166536
+                    Buffers: shared hit=288 read=2121
+                    ->  WindowAgg  (cost=0.50..113985.81 rows=1542912 width=42) (actual time=0.178..378.150 rows=175321.00 loops=1)
+                          Window: w AS (PARTITION BY fact_air_hourly.city_id ORDER BY fact_air_hourly.ts_utc ROWS BETWEEN '7'::bigint PRECEDING AND CURRENT ROW)
+                          Storage: Memory  Maximum Storage: 17kB
+                          Buffers: shared hit=288 read=2121
+                          ->  Index Scan using fact_air_hourly_pkey on fact_air_hourly  (cost=0.43..79270.29 rows=1542912 width=14) (actual time=0.152..96.346 rows=175322.00 loops=1)
+                                Index Searches: 1
+                                Buffers: shared hit=288 read=2121
+              ->  Index Scan using dim_city_pkey on dim_city c  (cost=0.14..48.17 rows=1 width=140) (actual time=2.108..2.112 rows=1.00 loops=1)
+                    Filter: ((city_name)::text = 'Berlin'::text)
+                    Rows Removed by Filter: 15
+                    Index Searches: 1
+                    Buffers: shared read=2
+Planning:
+  Buffers: shared read=9
+Planning Time: 6.447 ms
+Execution Time: 448.650 ms

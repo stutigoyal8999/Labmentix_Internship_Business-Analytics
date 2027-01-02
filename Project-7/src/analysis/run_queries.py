@@ -38,6 +38,11 @@ def main():
     for number in sorted(tasks):
         if args.task in (None, number):
             title, sql = tasks[number]
+            if not any(line.strip() and not line.strip().startswith("--")
+                       for line in sql.splitlines()):
+                print(f"\n=== Task {number}: {title}\nNo single query: see the comments "
+                      f"in sql/03_analysis_queries.sql for the command to run.")
+                continue
             run_task(engine, number, title, sql)
 
 

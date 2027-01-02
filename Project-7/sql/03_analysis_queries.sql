@@ -354,3 +354,11 @@ FROM months m
 CROSS JOIN dim_city c
 LEFT JOIN present p ON p.city_id = c.city_id AND p.year = m.year AND p.month = m.month
 ORDER BY c.city_name, m.year, m.month;
+
+-- TASK 16: EXPLAIN ANALYZE on query 11, then an index / materialized view, and both timings
+-- This task needs several statements and a timing comparison, so it has its own runner:
+--     python -m src.analysis.task16
+-- It runs EXPLAIN (ANALYZE, BUFFERS) on task 11 before and after creating the materialized
+-- view mv_o3_max8h (sql/05_task16_mv_o3_max8h.sql, with a unique index on city and date),
+-- for two queries: the full task 11 result, and one city for one year. Results are saved in
+-- docs/query_results/task_16_timings.csv and the plans in docs/query_results/task_16_*.txt.

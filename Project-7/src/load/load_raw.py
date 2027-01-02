@@ -195,11 +195,15 @@ def rebuild_air_daily(conn):
 def build_fact_air_daily(engine):
     """Rebuild fact_air_daily from fact_air_hourly in ONE transaction, as a logged step.
 
-    Used by the pipeline after the quality gate. Returns the new row count.
+    Used by the pipeline after the quality gate. If the task 16 materialized view
+    mv_o3_max8h exists, it is refreshed in the same transaction so it never goes stale.
+    Returns the new row count.
     """
     with logged_step(engine, "build_fact_air_daily") as step:
         with engine.begin() as conn:
             rows = rebuild_air_daily(conn)
+            if conn.execute(text("SELECT to_regclass('mv_o3_max8h') IS NOT NULL")).scalar_one():
+                conn.execute(text("REFRESH MATERIALIZED VIEW mv_o3_max8h"))
             step.watermark = str(conn.execute(
                 text("SELECT max(date_key) FROM fact_air_daily")).scalar_one())
         step.rows_loaded = rows

@@ -1,0 +1,3 @@
+query,before_ms,after_ms,speedup_x
+full,7393.1,37.1,199.3
+one year,448.6,0.2,2243.0

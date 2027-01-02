@@ -280,3 +280,28 @@ def test_task15_completeness_counts_hours_with_a_value_and_keeps_empty_cities(db
     assert (rows["Testburg"].hours_present, rows["Testburg"].expected_hours,
             float(rows["Testburg"].pct_present)) == (36, 744, 4.84)
     assert (rows["Otherburg"].hours_present, float(rows["Otherburg"].pct_present)) == (0, 0.0)
+
+
+def test_task16_materialized_view_equals_task_11_and_is_refreshed_by_the_build(db):
+    from src.config import ROOT
+    from src.load.load_raw import build_fact_air_daily
+    from tests.test_database import _build_daily, _hourly
+    engine, city_id = db
+    _build_daily(engine, _hourly(city_id, days=2))
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            (ROOT / "sql" / "05_task16_mv_o3_max8h.sql").read_text(encoding="utf-8"))
+    with engine.connect() as conn:
+        view = [(r.city_name, r.date_key, float(r.o3_max8h)) for r in conn.execute(text(
+            "SELECT * FROM mv_o3_max8h ORDER BY date_key"))]
+    assert view == [(r.city_name, r.date_key, float(r.o3_max8h)) for r in _run(engine, 11)]
+    # New hourly data arrives; the build step must refresh the view as well
+    with engine.begin() as conn:
+        upsert(conn, build_dim_date("2024-07-03", "2024-07-03"), "dim_date", ["date_key"])
+    from tests.test_database import _hourly as hourly
+    more = hourly(city_id, days=3)
+    with engine.begin() as conn:
+        upsert(conn, more, "fact_air_hourly", ["city_id", "ts_utc"])
+    build_fact_air_daily(engine)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM mv_o3_max8h")).scalar_one() == 3

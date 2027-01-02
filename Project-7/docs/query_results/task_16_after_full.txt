@@ -1,0 +1,5 @@
+Index Scan using idx_mv_o3_max8h_city_date on mv_o3_max8h  (cost=0.41..3703.55 rows=64288 width=18) (actual time=0.013..34.536 rows=64288.00 loops=1)
+  Index Searches: 1
+  Buffers: shared hit=64266
+Planning Time: 0.065 ms
+Execution Time: 37.130 ms
