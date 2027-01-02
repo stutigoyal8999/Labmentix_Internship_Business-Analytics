@@ -43,6 +43,7 @@ def raw_files(source, raw_dir=RAW_DIR):
     Loading in this order lets a later, revised value replace an earlier one.
     """
     def order(path):
+        """Sort key: full-year files first, then incremental files, then by period."""
         period = _split_name(path)[2]
         return (len(period) != 4, period, path.name)
 

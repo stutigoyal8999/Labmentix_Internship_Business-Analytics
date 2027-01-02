@@ -71,6 +71,7 @@ def print_results(results):
 
 
 def main():
+    """Command line entry point: run all rules and print the results."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Run the data quality rules.")
     parser.add_argument("--stage", choices=["staging", "mart"], help="Only this stage")

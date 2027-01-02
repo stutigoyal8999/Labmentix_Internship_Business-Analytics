@@ -1,5 +1,4 @@
 """Tests for the data quality rules and the ERROR gate."""
-import pandas as pd
 import pytest
 from sqlalchemy import text
 
@@ -35,7 +34,8 @@ def test_error_rule_failure_stops_the_pipeline_but_keeps_the_results(db):
         results = {r.rule_name: r for r in conn.execute(text(
             "SELECT rule_name, passed, failed_rows FROM dq_results"))}
         step = conn.execute(text(
-            "SELECT status FROM etl_run_log WHERE pipeline_step = 'data_quality_checks'")).scalar_one()
+            "SELECT status FROM etl_run_log "
+            "WHERE pipeline_step = 'data_quality_checks'")).scalar_one()
     assert results["temperature_max_not_below_min"].failed_rows == 1
     assert results["precipitation_in_range"].passed is True
     assert step == "FAILED"

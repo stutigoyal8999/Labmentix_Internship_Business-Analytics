@@ -8,10 +8,12 @@ from app.db import run_query
 
 
 def render():
+    """Draw the Air quality page."""
     f = get_filters()
     st.title("Air quality")
     st.caption(f"{f.city}, {f.pollutant}, {f.year_from} to {f.year_to}. {f.guideline_text} "
-               f"{f.unit}. Values come from the CAMS European air quality reanalysis (about 11 km grid) via Open-Meteo: modelled, not measured at stations.")
+               f"{f.unit}. Values come from the CAMS European air quality reanalysis "
+               "(about 11 km grid) via Open-Meteo: modelled, not measured at stations.")
     params = {"city": f.city, "year_from": f.year_from, "year_to": f.year_to}
     series = run_query(queries.air_series(f.column), params)
     series = series.dropna(subset=["value"])

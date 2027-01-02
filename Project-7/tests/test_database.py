@@ -73,7 +73,7 @@ def test_logged_step_records_success_and_failure(db):
 
 def _hourly(city_id, days, pm10_missing_hours=()):
     """Hourly rows for whole days. Ozone = hour x 10, PM10 = 10 + (hour mod 2)."""
-    times = pd.date_range(f"2024-07-01", periods=24 * days, freq="h", tz="UTC")
+    times = pd.date_range("2024-07-01", periods=24 * days, freq="h", tz="UTC")
     frame = pd.DataFrame({"city_id": city_id, "ts_utc": times})
     frame["pm10_ugm3"] = [10.0 + t.hour % 2 for t in times]
     frame["pm25_ugm3"], frame["no2_ugm3"] = 5.0, 20.0

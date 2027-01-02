@@ -12,7 +12,6 @@ does not decide the result):
 materialized view mv_o3_max8h with its unique index. The plans are saved as text files.
 """
 import re
-import statistics
 
 import pandas as pd
 from sqlalchemy import text
@@ -53,6 +52,7 @@ def timed(engine, label, stage, sql):
 
 
 def main():
+    """Time task 11 before and after the materialized view and save the plans."""
     engine = get_engine()
     query_11 = load_queries()[11][1].strip().rstrip(";")
     with engine.begin() as conn:

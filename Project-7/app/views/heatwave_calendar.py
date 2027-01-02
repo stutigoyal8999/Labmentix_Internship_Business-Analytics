@@ -8,6 +8,7 @@ from app.db import run_query
 
 
 def render():
+    """Draw the Heatwave Calendar page."""
     f = get_filters()
     st.title(f"Heatwave calendar: {f.city}")
     st.caption("A heatwave is a run of at least 3 consecutive days with a maximum of 30 °C "

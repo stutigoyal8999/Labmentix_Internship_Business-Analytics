@@ -21,7 +21,8 @@ def stripes_figure(data, rows, height):
     table = data.pivot(index="city_name", columns="year", values="anomaly_c").reindex(rows)
     figure = go.Figure(go.Heatmap(
         z=table.values, x=[str(y) for y in table.columns], y=list(table.index),
-        colorscale="RdBu_r", zmid=0, zmin=-limit, zmax=limit, xgap=0, ygap=0 if len(rows) == 1 else 2,
+        colorscale="RdBu_r", zmid=0, zmin=-limit, zmax=limit, xgap=0,
+        ygap=0 if len(rows) == 1 else 2,
         hovertemplate="%{y} %{x}<br>%{z:+.2f} °C<extra></extra>",
         colorbar={"title": "°C vs average"}))
     figure.update_yaxes(visible=len(rows) > 1, autorange="reversed")
@@ -30,6 +31,7 @@ def stripes_figure(data, rows, height):
 
 
 def render():
+    """Draw the Warming stripes page."""
     f = get_filters()
     st.title("Warming stripes")
     st.caption("Each stripe is one year. The colour shows the annual mean temperature compared "
@@ -48,7 +50,8 @@ def render():
     one.metric("Trend (all years)", f"{row.slope_c_per_decade:+.2f} °C per decade")
     two.metric("Fit of the straight line (R²)", f"{row.r_squared:.2f}")
     three.metric("Warmest year in range", str(int(city.loc[city["anomaly_c"].idxmax(), "year"])))
-    st.warning(f"**Only {int(row.years)} years.** A handful of annual means cannot separate a long-term "
+    st.warning(f"**Only {int(row.years)} years.** A handful of annual means cannot separate "
+               "a long-term "
                "trend from natural year-to-year variability, and climate statements normally "
                "need 30 years or more. Read these stripes as a description of the loaded years, "
                "not as evidence of climate change.")

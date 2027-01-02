@@ -86,11 +86,13 @@ ORDER BY slope_c_per_decade DESC
 CITY_COMPARISON = """
 SELECT
     c.city_name,
-    ROUND(COUNT(*) FILTER (WHERE w.temp_max_c >= 30)::numeric / COUNT(DISTINCT d.year), 1) AS hot_days_per_year,
-    ROUND(COUNT(*) FILTER (WHERE w.temp_min_c < 0)::numeric / COUNT(DISTINCT d.year), 1)   AS frost_days_per_year,
-    ROUND(SUM(w.precipitation_mm) / COUNT(DISTINCT d.year), 0)                              AS rain_mm_per_year,
-    ROUND(SUM(w.sunshine_hours) / COUNT(DISTINCT d.year), 0)                                AS sunshine_hours_per_year,
-    ROUND(AVG(a.pm25_mean), 2)                                                              AS avg_pm25
+    ROUND(COUNT(*) FILTER (WHERE w.temp_max_c >= 30)::numeric
+          / COUNT(DISTINCT d.year), 1)                           AS hot_days_per_year,
+    ROUND(COUNT(*) FILTER (WHERE w.temp_min_c < 0)::numeric
+          / COUNT(DISTINCT d.year), 1)                           AS frost_days_per_year,
+    ROUND(SUM(w.precipitation_mm) / COUNT(DISTINCT d.year), 0)   AS rain_mm_per_year,
+    ROUND(SUM(w.sunshine_hours) / COUNT(DISTINCT d.year), 0)     AS sunshine_hours_per_year,
+    ROUND(AVG(a.pm25_mean), 2)                                   AS avg_pm25
 FROM fact_weather_daily w
 JOIN dim_city c USING (city_id)
 JOIN dim_date d USING (date_key)
@@ -172,6 +174,7 @@ def _scatter_base(x_column, y_column, day_clause):
 
 
 def scatter_points(x_column, y_column, day_clause):
+    """SQL for the scatter plot points, ordered by date."""
     return _scatter_base(x_column, y_column, day_clause) + " ORDER BY w.date_key"
 
 

@@ -1,5 +1,4 @@
 """Tests for the Streamlit app: it must read SQL only and start without errors."""
-from pathlib import Path
 
 import pytest
 

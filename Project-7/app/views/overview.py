@@ -8,6 +8,7 @@ from app.db import run_query
 
 
 def render():
+    """Draw the Overview page."""
     f = get_filters()
     params = {"year_from": f.year_from, "year_to": f.year_to}
     st.title("Climate and Air Quality Germany")
@@ -24,7 +25,8 @@ def render():
     if not hottest.empty:
         row = hottest.iloc[0]
         one.metric("Hottest day", f"{row.temp_max_c:.1f} °C",
-                   f"{row.city_name}, {row.date_key:%d %b %Y}", delta_color="off", delta_arrow="off")
+                   f"{row.city_name}, {row.date_key:%d %b %Y}",
+                   delta_color="off", delta_arrow="off")
     two.metric("Heatwaves", f"{len(waves)}", "3+ days with a maximum of 30 °C or more",
                delta_color="off", delta_arrow="off")
     if not ranking.empty:

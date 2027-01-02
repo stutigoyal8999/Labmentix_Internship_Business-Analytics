@@ -9,6 +9,7 @@ from app.db import run_query
 
 
 def render():
+    """Draw the Weather vs pollution page."""
     f = get_filters()
     st.title("Weather against pollution")
     st.caption(f"{f.city}, {f.pollutant}, {f.year_from} to {f.year_to}. One dot is one day.")

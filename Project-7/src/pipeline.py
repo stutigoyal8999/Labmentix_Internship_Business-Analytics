@@ -25,7 +25,7 @@ from src.extract.plan import plan_requests, print_plan
 from src.load.db import get_engine
 from src.load.load_raw import build_fact_air_daily, load_all, table_counts
 from src.load.run_log import logged_step
-from src.quality.checks import DataQualityError, print_results, run_quality_checks
+from src.quality.checks import DataQualityError, run_quality_checks
 
 log = logging.getLogger("pipeline")
 

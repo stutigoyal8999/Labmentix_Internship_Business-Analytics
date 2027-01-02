@@ -126,6 +126,7 @@ def test_task7_heatwaves_need_3_consecutive_days_and_a_gap_ends_a_run(db):
 def test_task8_longest_heatwave_per_year_keeps_ties_and_counts_years_not_rows(db):
     engine, city_a = db
     city_b = _second_city(engine)
+
     def wave(start, length):
         return [(f"{start[:8]}{int(start[8:]) + i:02d}", 31.0, 10.0, 20.0, 0.0)
                 for i in range(length)]
@@ -184,7 +185,7 @@ def _daily_air(engine, city_id, rows):
 
 
 def test_task11_rolling_ozone_matches_the_hand_value_and_the_daily_table(db):
-    from tests.test_database import _add_dates, _build_daily, _hourly
+    from tests.test_database import _build_daily, _hourly
     engine, city_id = db
     daily = _build_daily(engine, _hourly(city_id, days=2))   # ozone = hour x 10
     rows = _run(engine, 11)
@@ -205,7 +206,8 @@ def test_task12_correlation_and_rain_against_dry_days(db):
     with engine.begin() as conn:
         for d, (wind, _, _) in zip(days, data):
             conn.execute(text("UPDATE fact_weather_daily SET wind_max_kmh = :w "
-                              "WHERE city_id = :c AND date_key = :d"), {"w": wind, "c": city_id, "d": d})
+                              "WHERE city_id = :c AND date_key = :d"),
+                         {"w": wind, "c": city_id, "d": d})
     _daily_air(engine, city_id, [(d, pm10, None) for d, (_, _, pm10) in zip(days, data)])
     (row,) = _run(engine, 12)
     assert row.days_used == 4
@@ -267,7 +269,7 @@ def _add_city_named(engine, name):
 def test_task15_completeness_counts_hours_with_a_value_and_keeps_empty_cities(db):
     from tests.test_database import _hourly
     engine, city_id = db
-    empty_city = _second_city(engine)
+    _second_city(engine)                                   # a city with no air rows
     with engine.begin() as conn:
         upsert(conn, build_dim_date("2024-07-01", "2024-07-31"), "dim_date", ["date_key"])
     frame = _hourly(city_id, days=2)                       # 48 hours, all with values

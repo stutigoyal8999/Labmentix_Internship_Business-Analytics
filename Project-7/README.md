@@ -152,6 +152,21 @@ The sidebar has the filters city, year range and pollutant. Pages:
 
 The footer of every page reads "Source: Open-Meteo.com". Screenshots are in docs/screenshots/.
 
+## Documentation
+
+All documents are in the docs folder.
+
+| File | Content |
+|---|---|
+| Project_documentation.pdf | Workflow, methodology, schema design, data quality, pipeline, testing, app, challenges, limitations and a full setup guide, with workflow diagrams |
+| Insights_report.pdf | Findings with charts, data quality summary, query speed evidence and recommendations |
+| Data_dictionary.pdf | Every table and column with type, unit and meaning, the 17 quality rules and the indexes |
+| SQL_document.pdf | All SQL in one document: schema, indexes, build SQL and tasks 1 to 16 with results |
+| ER_diagram.png | Entity relationship diagram |
+
+The query results (CSV files), the EXPLAIN ANALYZE plans and all screenshots are in
+docs/query_results/ and docs/screenshots/.
+
 ## Findings in short
 
 - The highest daily maximum in the data is 39.4 degrees Celsius (Mainz on 30 June 2019 and Hamburg on 20 July 2022).
@@ -178,7 +193,7 @@ Project-7/
   sql/            01_schema, 02_indexes, 03_analysis_queries, 04_build_fact_air_daily, 05_task16_mv_o3_max8h
   tests/          pytest tests
   notebooks/      API exploration notebook
-  docs/           ER diagram, data dictionary, query results, screenshots
+  docs/           documents (see below), ER diagram, query results, screenshots
   data/raw/       raw JSON from the API (not committed)
   logs/           extract and pipeline logs (not committed)
 ```

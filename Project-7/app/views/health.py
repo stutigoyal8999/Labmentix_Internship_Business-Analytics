@@ -23,6 +23,7 @@ def completeness_figure(data):
 
 
 def render():
+    """Draw the Data health page."""
     st.title("Data health")
     st.caption("What the pipeline did, whether the data passed its quality rules, and how "
                "complete the hourly air quality data is.")

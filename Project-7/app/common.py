@@ -26,18 +26,22 @@ class Filters(NamedTuple):
 
     @property
     def column(self):
+        """Database column of the selected pollutant."""
         return POLLUTANTS[self.pollutant][0]
 
     @property
     def unit(self):
+        """Unit of the selected pollutant."""
         return POLLUTANTS[self.pollutant][1]
 
     @property
     def guideline(self):
+        """WHO guideline value of the selected pollutant."""
         return POLLUTANTS[self.pollutant][2]
 
     @property
     def guideline_text(self):
+        """Sentence that describes the guideline value."""
         return POLLUTANTS[self.pollutant][3]
 
 

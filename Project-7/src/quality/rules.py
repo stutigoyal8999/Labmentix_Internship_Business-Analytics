@@ -8,6 +8,8 @@ from typing import NamedTuple
 
 
 class Rule(NamedTuple):
+    """One data quality rule: name, table, severity, SQL, description and stage."""
+
     name: str
     table: str
     severity: str

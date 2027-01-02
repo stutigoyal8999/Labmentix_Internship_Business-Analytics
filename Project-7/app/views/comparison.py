@@ -17,15 +17,18 @@ MEASURES = {
 
 
 def bar(data, column, city):
+    """Horizontal bar chart of one measure for all cities, the chosen city in red."""
     figure = px.bar(data.sort_values(column), x=column, y="city_name", orientation="h",
                     labels={column: "", "city_name": ""}, title=MEASURES[column])
-    colours = ["#d62728" if name == city else "#8c8c8c" for name in data.sort_values(column)["city_name"]]
+    names = data.sort_values(column)["city_name"]
+    colours = ["#d62728" if name == city else "#8c8c8c" for name in names]
     figure.update_traces(marker_color=colours)
     figure.update_layout(height=430, margin={"t": 40, "b": 10})
     return figure
 
 
 def render():
+    """Draw the City comparison page."""
     f = get_filters()
     st.title("City comparison")
     st.caption(f"{f.year_from} to {f.year_to}. Values are yearly averages, so the length of "

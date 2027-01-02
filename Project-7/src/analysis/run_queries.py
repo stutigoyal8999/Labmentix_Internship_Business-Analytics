@@ -30,6 +30,7 @@ def run_task(engine, number, title, sql):
 
 
 def main():
+    """Command line entry point: run all SQL tasks, or only the one given by --task."""
     parser = argparse.ArgumentParser(description="Run the SQL analysis tasks.")
     parser.add_argument("--task", type=int, help="Only this task number")
     args = parser.parse_args()
