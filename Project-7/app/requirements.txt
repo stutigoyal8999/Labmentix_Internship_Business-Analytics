@@ -1,0 +1,9 @@
+# Dependencies for the deployed Streamlit app (Streamlit Community Cloud reads this file,
+# because it sits next to the entrypoint). The full project needs requirements.txt one level up.
+streamlit~=1.69
+pandas==3.1.2
+numpy
+SQLAlchemy==2.1.10
+psycopg2-binary
+python-dotenv
+plotly
